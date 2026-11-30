@@ -50,6 +50,7 @@
 #include "gui/MainWindow.h"                         // for MainWindow
 #include "gui/PdfFloatingToolbox.h"                 // for PdfFloatingToolbox
 #include "gui/SearchBar.h"                          // for SearchBar
+#include "gui/SelectionPopup.h"                     // for SelectionPopup
 #include "gui/inputdevices/PositionInputData.h"     // for PositionInputData
 #include "gui/scroll/ScrollHandling.h"              // for ScrollHandling
 #include "model/Document.h"                         // for Document
@@ -75,6 +76,7 @@
 #include "util/Rectangle.h"                         // for Rectangle
 #include "util/Util.h"                              // for npos
 #include "util/XojMsgBox.h"                         // for XojMsgBox
+#include "util/glib_casts.h"                        // for destroy_cb, closure_notify_cb
 #include "util/gtk4_helper.h"                       // for gtk_box_append
 #include "util/i18n.h"                              // for _F, FC, FS, _
 #include "util/raii/CLibrariesSPtr.h"               // for adopt
@@ -112,9 +114,13 @@ XojPageView::XojPageView(XournalView* xournal, const PageRef& page):
 XojPageView::~XojPageView() {
     this->unregisterFromHandler();
 
-    if (this->selectionPopup) {
-        gtk_widget_destroy(this->selectionPopup);
-        this->selectionPopup = nullptr;
+    this->selectionPopupShow.cancel();
+    if (XournalView* xournal = this->getXournal()) {
+        if (Control* control = xournal->getControl(); control && control->getWindow()) {
+            if (SelectionPopup* popup = control->getWindow()->getSelectionPopup(); popup) {
+                popup->hideIfTarget(this);
+            }
+        }
     }
 
     this->xournal->getControl()->getScheduler()->removePage(this);
@@ -230,9 +236,6 @@ void XojPageView::deleteLaserPointerHandler() {
 }
 
 auto XojPageView::onButtonPressEvent(const PositionInputData& pos) -> bool {
-    // Any click on the page dismisses the selection actions popup
-    hideSelectionPopup();
-
     if (currentSequenceDeviceId) {
         // An input sequence is already under way from another device
         return false;
@@ -664,60 +667,43 @@ auto XojPageView::showPdfToolbox(const PositionInputData& pos) -> void {
 }
 
 void XojPageView::showSelectionPopup(const PositionInputData& pos) {
-    if (this->selectionPopup == nullptr) {
-        GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-        gtk_widget_set_margin_start(box, 4);
-        gtk_widget_set_margin_end(box, 4);
-        gtk_widget_set_margin_top(box, 4);
-        gtk_widget_set_margin_bottom(box, 4);
-
-        GtkWidget* popover = makePopover(XojPdfRectangle(0, 0, 1, 1), box);
-        // Non-modal so it never steals input from the selection (move/resize/delete keep working).
-        // It is dismissed on page press (click-away), on Escape and when the selection is cleared.
-        gtk_popover_set_autohide(GTK_POPOVER(popover), false);
-
-        // Selection actions: add one line here to expose a new item in the popup
-        using Action = void (XojPageView::*)();
-        const struct {
-            const char* label;
-            Action action;
-        } items[] = {
-                {N_("Add to current page"), &XojPageView::addSelectionToCurrentPage},
-        };
-
-        for (const auto& item: items) {
-            GtkWidget* button = gtk_button_new_with_label(_(item.label));
-            gtk_button_set_relief(GTK_BUTTON(button), GTK_RELIEF_NONE);
-            gtk_widget_set_halign(button, GTK_ALIGN_START);
-
-            using State = std::pair<XojPageView*, Action>;
-            g_signal_connect_data(button, "clicked",
-                                  G_CALLBACK(+[](GtkButton*, gpointer data) {
-                                      auto* state = static_cast<State*>(data);
-                                      (state->first->*(state->second))();
-                                  }),
-                                  new State(this, item.action), xoj::util::closure_notify_cb<State>,
-                                  (GConnectFlags)0);
-            gtk_box_append(GTK_BOX(box), button);
-        }
-
-        this->selectionPopup = popover;
-    }
-
-    // Point the popup at the release point (page coordinates -> widget coordinates)
+    // Defer until after the button release handling (which may re-select and thus clear the selection):
+    // showing now would be immediately hidden again. The main-window panel is non-grabbing and persistent.
     auto p = getPixelPosition();
     auto q = this->getXournal()->getScrollHandling()->getPosition();
-    GdkRectangle rect{floor_cast<int>(p.x - q.x + pos.x), floor_cast<int>(p.y - q.y + pos.y), 1, 1};
-    gtk_popover_set_pointing_to(GTK_POPOVER(this->selectionPopup), &rect);
-    gtk_popover_set_constrain_to(GTK_POPOVER(this->selectionPopup), GTK_POPOVER_CONSTRAINT_WINDOW);
+    struct ShowData {
+        XojPageView* view;
+        int x;
+        int y;
+    };
+    auto* data = new ShowData{this, floor_cast<int>(p.x - q.x + pos.x), floor_cast<int>(p.y - q.y + pos.y)};
 
-    gtk_widget_show_all(this->selectionPopup);
-    gtk_popover_popup(GTK_POPOVER(this->selectionPopup));
+    this->selectionPopupShow = g_idle_add_full(
+            G_PRIORITY_DEFAULT_IDLE,
+            [](gpointer d) -> gboolean {
+                auto* data = static_cast<ShowData*>(d);
+                XojPageView* view = data->view;
+                view->selectionPopupShow.consume();  // the source is being removed now
+                XournalView* xournal = view->getXournal();
+                // Only show if this page view still owns the active selection
+                EditSelection* selection = xournal->getSelection();
+                Control* control = xournal->getControl();
+                if (selection && selection->getView() == view && control && control->getWindow()) {
+                    if (SelectionPopup* popup = control->getWindow()->getSelectionPopup(); popup) {
+                        popup->show(view, data->x, data->y);
+                    }
+                }
+                return G_SOURCE_REMOVE;
+            },
+            data, xoj::util::destroy_cb<ShowData>);
 }
 
 void XojPageView::hideSelectionPopup() {
-    if (this->selectionPopup) {
-        gtk_popover_popdown(GTK_POPOVER(this->selectionPopup));
+    this->selectionPopupShow.cancel();
+    if (Control* control = this->getXournal()->getControl(); control && control->getWindow()) {
+        if (SelectionPopup* popup = control->getWindow()->getSelectionPopup(); popup) {
+            popup->hide();
+        }
     }
 }
 
@@ -878,10 +864,14 @@ auto XojPageView::onButtonReleaseEvent(const PositionInputData& pos) -> bool {
 }
 
 auto XojPageView::onKeyPressEvent(const KeyEvent& event) -> bool {
-    if (event.keyval == GDK_KEY_Escape && this->selectionPopup &&
-        gtk_widget_get_visible(this->selectionPopup)) {
-        hideSelectionPopup();
-        return true;
+    if (event.keyval == GDK_KEY_Escape) {
+        if (Control* control = this->getXournal()->getControl(); control && control->getWindow()) {
+            if (SelectionPopup* popup = control->getWindow()->getSelectionPopup();
+                popup && popup->isVisible()) {
+                hideSelectionPopup();
+                return true;
+            }
+        }
     }
 
     if (this->textEditor) {

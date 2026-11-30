@@ -38,6 +38,7 @@ class ToolbarModel;
 class XournalView;
 class PdfFloatingToolbox;
 class FloatingToolbox;
+class SelectionPopup;
 class GladeSearchpath;
 
 class Menubar;
@@ -91,6 +92,7 @@ public:
 
     PdfFloatingToolbox* getPdfToolbox() const;
     FloatingToolbox* getFloatingToolbox() const;
+    SelectionPopup* getSelectionPopup() const;
 
     void updateScrollbarSidebarPosition();
 
@@ -157,6 +159,9 @@ private:
 
 private:
     Control* control;
+
+    // Declared before xournal so it outlives the page views (whose destructor may hide it)
+    std::unique_ptr<SelectionPopup> selectionPopup;
 
     std::unique_ptr<XournalView> xournal;
     GtkWidget* winXournal = nullptr;

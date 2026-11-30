@@ -27,6 +27,7 @@
 #include "model/PageRef.h"            // for PageRef
 #include "util/Rectangle.h"           // for Rectangle
 #include "util/raii/CairoWrappers.h"  // for CairoSurfaceSPtr
+#include "util/raii/GSourceURef.h"    // for GSourceURef
 #include "view/Mask.h"                // for Mask
 #include "view/Repaintable.h"         // for Repaintable
 
@@ -315,6 +316,8 @@ private:
     friend class PlayObject;
     friend class PdfFloatingToolbox;
     friend class XournalView;
+    friend class MainWindow;
+    friend class SelectionPopup;
 
     /**
      * The Link Editor
@@ -322,7 +325,7 @@ private:
     std::unique_ptr<LinkHandler> linkHandler;
 
     /**
-     * Small popup with actions for the active selection
+     * Pending deferred "show selection popup" idle source, if any
      */
-    GtkWidget* selectionPopup = nullptr;
+    xoj::util::GSourceURef selectionPopupShow;
 };

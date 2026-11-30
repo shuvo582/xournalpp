@@ -22,6 +22,7 @@
 #include "control/tools/EditSelection.h"         // for EditSelection
 #include "control/zoom/ZoomControl.h"            // for ZoomControl
 #include "gui/MainWindow.h"                      // for MainWindow
+#include "gui/SelectionPopup.h"                  // for SelectionPopup
 #include "gui/PdfFloatingToolbox.h"              // for PdfFloatingToolbox
 #include "gui/inputdevices/GeometryToolInputHandler.h"  // for GeometryToolInputHandler
 #include "gui/inputdevices/HandRecognition.h"    // for HandRecognition
@@ -637,8 +638,10 @@ auto XournalView::getZoom() const -> double { return control->getZoomControl()->
 auto XournalView::getDpiScaleFactor() const -> int { return gtk_widget_get_scale_factor(widget); }
 
 void XournalView::clearSelection() {
-    for (auto& pageView: this->viewPages) {
-        pageView->hideSelectionPopup();
+    // Hide any shown panel. Do NOT cancel pending deferred shows: during a button release the selection is
+    // re-set right after this call, and the deferred show must still fire afterwards.
+    if (MainWindow* win = control->getWindow(); win && win->getSelectionPopup()) {
+        win->getSelectionPopup()->hide();
     }
 
     EditSelection* sel = GTK_XOURNAL(widget)->selection;

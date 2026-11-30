@@ -225,3 +225,48 @@ image.flying-icon.TL {
 image.flying-icon.TR {
     border-radius: 50% 50% 50% 0%;
 }
+
+/* Floating panel with actions on the current selection */
+#selectionPopup {
+    background-color: rgba(30, 30, 30, 0.96);
+    border-radius: 12px;
+    padding: 6px;
+    box-shadow: 0px 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+#selectionPopup .selection-popup-close {
+    min-width: 22px;
+    min-height: 22px;
+    padding: 0px;
+    margin: 0px;
+    border-radius: 50%;
+    background-color: rgba(255, 255, 255, 0.15);
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+#selectionPopup .selection-popup-close:hover {
+    background-color: rgba(255, 80, 80, 0.85);
+    color: white;
+}
+
+#selectionPopup .selection-popup-button {
+    background-color: rgba(255, 255, 255, 0.10);
+    background-image: none;
+    border: none;
+    border-radius: 8px;
+    box-shadow: none;
+    color: rgba(255, 255, 255, 0.95);
+    padding: 8px 10px;
+}
+
+#selectionPopup .selection-popup-button:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+#selectionPopup .selection-popup-button image,
+#selectionPopup .selection-popup-button label {
+    color: rgba(255, 255, 255, 0.95);
+}
