@@ -675,7 +675,6 @@ void XojPageView::showSelectionPopup(const PositionInputData& pos) {
         // Non-modal so it never steals input from the selection (move/resize/delete keep working).
         // It is dismissed on page press (click-away), on Escape and when the selection is cleared.
         gtk_popover_set_autohide(GTK_POPOVER(popover), false);
-        gtk_popover_set_has_arrow(GTK_POPOVER(popover), true);
 
         // Selection actions: add one line here to expose a new item in the popup
         using Action = void (XojPageView::*)();

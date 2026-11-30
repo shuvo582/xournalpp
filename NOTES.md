@@ -23,5 +23,7 @@ Next:
 - Add more popup items via the `items[]` table in showSelectionPopup (one line each).
 - Verify on GTK build in CI (no local build).
 
+Fix (CI 46479612502): removed gtk_popover_set_has_arrow (GTK4-only, absent in GTK3 build); popover keeps default arrow.
+
 ## GitHub Actions (previous)
 - build-linux-appimage.yml: dispatch + push master, reuses make-installer-linux.yml; ccache+apt cache; AppImage artifact.
