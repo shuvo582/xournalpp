@@ -283,6 +283,12 @@ public:
 
     void copySelection();
 
+    /**
+     * Clone the selected elements, shift the clones by (dx, dy) and add them to the source page's layer.
+     * The current selection is left untouched. The insertion is a single undoable action.
+     */
+    void duplicateSelection(double dx, double dy);
+
 public:
     XojPageView* getView();
 

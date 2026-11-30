@@ -1,21 +1,27 @@
 # NOTES
 
-## GitHub Actions build setup (Linux AppImage)
+## Selection popup: "Add to current page"
 
 Files touched:
-- .github/workflows/build-linux-appimage.yml (new): workflow_dispatch + push master; calls make-installer-linux.yml (Release, AppImage, ccache).
-- .github/workflows/make-installer-linux.yml: added `enable_caching` input + apt/ccache cache steps.
-- .github/workflows/make-installer-macos.yml / -windows.yml: added workflow_dispatch (kept workflow_call).
-- .github/workflows/create-installers.yml: added workflow_dispatch (kept workflow_call).
-- .github/workflows/{continuous-integration,check-translations-build,clang-format-applied,gen-lua-def-run,create-release,download-translations-from-crowdin,upload-translatable-strings-to-crowdin,trigger-create-installers-from-comment-on-pr}.yml: triggers -> workflow_dispatch only.
+- src/core/gui/PageView.h: added showSelectionPopup/hideSelectionPopup/addSelectionToCurrentPage, selectionPopup member, friend XournalView.
+- src/core/gui/PageView.cpp: show popup after TOOL_SELECT_RECT release; hide on page press, Esc, selection clear; duplicate action.
+- src/core/control/tools/EditSelection.h/.cpp: added duplicateSelection(dx,dy) (vector clone + move + one InsertsUndoAction).
+- src/core/gui/XournalView.cpp: clearSelection() hides popups on all page views.
 
-Key entry points:
-- AppImage job: .github/workflows/make-installer-linux.yml `release-linux` (AppImage build + upload-artifact).
-- Cache steps: make-installer-linux.yml, after checkout, guarded by `inputs.enable_caching`.
+Key functions:
+- XojPageView::showSelectionPopup (PageView.cpp): builds GtkPopover, item table (one line per action).
+- XojPageView::addSelectionToCurrentPage (PageView.cpp): 20px offset = 20/zoom, calls EditSelection::duplicateSelection.
+- EditSelection::duplicateSelection (EditSelection.cpp): clones getInsertionOrder(), moves, layer->addElement, fireRangeChanged, InsertsUndoAction.
+- XojPageView::hideSelectionPopup (PageView.cpp): popdown; popover is created once per page and destroyed with the page.
 
 Done:
-- Linux x86_64 AppImage built in cloud, downloadable artifact; ccache + apt caching enabled.
-- Release build, stripped (CPACK_STRIP_FILES=ON, no -g); tests/man/translation CI jobs disabled.
+- Popup appears at rect-select release point with "Add to current page"; non-modal so move/resize/delete unaffected.
+- Duplicate is real vector elements offset ~20px, single undo step; original selection preserved.
+- Closes on click-away (page press / selection clear) and Esc.
 
 Next:
-- Validate workflow on GitHub Actions (cannot build locally).
+- Add more popup items via the `items[]` table in showSelectionPopup (one line each).
+- Verify on GTK build in CI (no local build).
+
+## GitHub Actions (previous)
+- build-linux-appimage.yml: dispatch + push master, reuses make-installer-linux.yml; ccache+apt cache; AppImage artifact.

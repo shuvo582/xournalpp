@@ -228,6 +228,21 @@ private:
      */
     void showPdfToolbox(const PositionInputData& pos);
 
+    /**
+     * Shows a small popup with actions for the active selection at the given location
+     */
+    void showSelectionPopup(const PositionInputData& pos);
+
+    /**
+     * Hides the selection popup, if any
+     */
+    void hideSelectionPopup();
+
+    /**
+     * Duplicates the current selection, offset by ~20px, on the same page (one undoable action)
+     */
+    void addSelectionToCurrentPage();
+
     void deleteView(xoj::view::OverlayView* v);
 
 private:
@@ -299,9 +314,15 @@ private:
     friend class SelectObject;
     friend class PlayObject;
     friend class PdfFloatingToolbox;
+    friend class XournalView;
 
     /**
      * The Link Editor
      */
     std::unique_ptr<LinkHandler> linkHandler;
+
+    /**
+     * Small popup with actions for the active selection
+     */
+    GtkWidget* selectionPopup = nullptr;
 };

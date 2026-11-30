@@ -637,6 +637,10 @@ auto XournalView::getZoom() const -> double { return control->getZoomControl()->
 auto XournalView::getDpiScaleFactor() const -> int { return gtk_widget_get_scale_factor(widget); }
 
 void XournalView::clearSelection() {
+    for (auto& pageView: this->viewPages) {
+        pageView->hideSelectionPopup();
+    }
+
     EditSelection* sel = GTK_XOURNAL(widget)->selection;
     GTK_XOURNAL(widget)->selection = nullptr;
     delete sel;
