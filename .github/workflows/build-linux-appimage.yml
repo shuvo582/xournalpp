@@ -1,0 +1,29 @@
+name: Build Linux AppImage
+
+on:
+  workflow_dispatch:  # Trigger from the GitHub Actions tab (or via API)
+  push:
+    branches:
+      - "master"
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux-appimage:
+    name: Build Linux x86_64 AppImage
+    uses: ./.github/workflows/make-installer-linux.yml
+    with:
+      runner: ubuntu-22.04
+      displayed_name: Linux x86_64
+      build_appimage: true
+      build_type: Release
+      enable_caching: true
+      extra_packages: ccache
+      extra_cmake_flags: >-
+        -DENABLE_GTEST=OFF
+        -DWITH_MAN=OFF
+        -DCPACK_GENERATOR=TGZ
+        -DCPACK_STRIP_FILES=ON
+        -DCMAKE_C_COMPILER_LAUNCHER=ccache
+        -DCMAKE_CXX_COMPILER_LAUNCHER=ccache

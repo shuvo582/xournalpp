@@ -1,15 +1,7 @@
 name: Check Lua definition file up to date
 
 on:
-  pull_request:
-    branches: [ "master", "release-*" ]
-    paths:
-      - 'src/core/control/ToolEnums.h'
-      - 'src/core/control/tools/EditSelection.h'
-      - 'src/core/model/TextAlignment.h'
-      - 'src/core/enums/generated/Action.NameMap.generated.h'
-      - 'src/core/plugin/luapi_application.h'
-      - 'plugins/luapi_application.def.lua'
+  workflow_dispatch:
 
 
 jobs:

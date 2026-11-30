@@ -31,6 +31,9 @@ on:
       extra_cmake_flags:
         type: string
         default: ''
+      enable_caching:   # Cache apt packages and ccache across runs
+        type: boolean
+        default: false
       artifact_version_suffix:  # Additional version string appended to 1.2.3+dev (for instance) in artifacts names
         type: string
         default: ''
@@ -56,6 +59,31 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ inputs.head_sha }}
+      - name: 'Restore apt package cache'
+        if: ${{ inputs.enable_caching }}
+        uses: actions/cache@v6
+        with:
+          path: |
+            /var/cache/apt/archives
+            /var/lib/apt/lists
+          key: ${{ runner.os }}-${{ runner.arch }}-apt-${{ hashFiles('.github/actions/install_deps_ubuntu/action.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-apt-
+      - name: 'Restore ccache'
+        if: ${{ inputs.enable_caching }}
+        uses: actions/cache@v6
+        with:
+          path: ~/.ccache
+          key: ${{ runner.os }}-${{ runner.arch }}-ccache-${{ inputs.build_type }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-ccache-${{ inputs.build_type }}-
+      - name: 'Configure ccache'
+        if: ${{ inputs.enable_caching }}
+        shell: bash
+        run: |
+          echo "CCACHE_DIR=$HOME/.ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_COMPRESS=1" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=2G" >> "$GITHUB_ENV"
       - name: 'Install dependencies (for AppImage)'
         if: ${{ inputs.build_appimage }}
         # Building the appimage requires extra packages (to add them to the appimage)

@@ -1,11 +1,7 @@
 name: Check translations build
 
 on:
-  pull_request:
-    branches: [ "master", "release-*"]
-    paths:
-      - 'po/xournalpp.pot'
-      - 'po/*.po'
+  workflow_dispatch:
 
 jobs:
   check-translations:

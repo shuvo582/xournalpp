@@ -1,6 +1,14 @@
 # Template for running MacOS release jobs
 
 on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        type: string
+        default: 'macos-15-intel'
+      displayed_name:
+        type: string
+        default: 'MacOS x64'
   workflow_call:
     inputs:
       runner:

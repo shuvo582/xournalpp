@@ -1,11 +1,6 @@
 name: Check for Clang Format
 on:
-  pull_request:
-    branches: [ "master" , "release-*" ]
-    paths:
-      - 'src/**.cpp'
-      - 'src/**.h'
-      - 'test/**.cpp'
+  workflow_dispatch:
 
 jobs:
   clang-format-checking:

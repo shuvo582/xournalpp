@@ -1,6 +1,20 @@
 # Template for running Windows release jobs
 
 on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        type: string
+        default: 'windows-2022'
+      displayed_name:
+        type: string
+        default: 'Windows x86_64'
+      msystem:
+        type: string
+        default: 'ucrt64'
+      msys_package_env:
+        type: string
+        default: 'ucrt-x86_64'
   workflow_call:
     inputs:
       runner:
