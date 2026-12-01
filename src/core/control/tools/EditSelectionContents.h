@@ -125,6 +125,12 @@ public:
     void updateContent(xoj::util::Rectangle<double> bounds, xoj::util::Rectangle<double> snappedBounds, double rotation,
                        Layer* layer, const PageRef& targetPage, UndoRedoHandler* undo, CursorSelectionType type);
 
+    /**
+     * @brief Drop the cached rendering of the selection's contents so the next paint reflects the current element
+     * state (e.g. a tape revealed/hidden by a long-press peek).
+     */
+    void invalidateCachedView();
+
 private:
     /**
      * Delete our internal View buffer,

@@ -283,6 +283,9 @@ public:
 
     void copySelection();
 
+    /// Drop the cached rendering of the selection's contents so the next paint reflects the current element state.
+    void invalidateCachedView();
+
     /**
      * Clone the selected elements, shift the clones by (dx, dy) and add them to the source page's layer.
      * The current selection is left untouched. The insertion is a single undoable action.

@@ -776,6 +776,12 @@ void EditSelection::copySelection() {
     undo->addUndoAction(std::make_unique<InsertsUndoAction>(page, layer, getElementsView().clone()));
 }
 
+void EditSelection::invalidateCachedView() {
+    if (this->contents) {
+        this->contents->invalidateCachedView();
+    }
+}
+
 auto EditSelection::duplicateSelection(double dx, double dy) -> std::vector<const Element*> {
     PageRef page = this->sourcePage;
     Layer* layer = this->sourceLayer;

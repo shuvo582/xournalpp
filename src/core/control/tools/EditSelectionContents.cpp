@@ -315,6 +315,8 @@ auto EditSelectionContents::repaintSelection(EditSelectionContents* selection) -
  * Delete our internal View buffer,
  * it will be recreated when the selection is painted next time
  */
+void EditSelectionContents::invalidateCachedView() { this->deleteViewBuffer(); }
+
 void EditSelectionContents::deleteViewBuffer() {
     if (this->crBuffer) {
         cairo_surface_destroy(this->crBuffer);

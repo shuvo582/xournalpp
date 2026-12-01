@@ -109,7 +109,9 @@ using xoj::util::Rectangle;
 
 namespace {
 /// Hold duration (ms) before a stationary press on a tape reveals what it covers.
-constexpr guint TAPE_PEEK_DELAY_MS = 1000;
+constexpr guint TAPE_PEEK_DELAY_MS = 400;
+/// Max pointer travel (page units) before the hold is treated as a drag and the peek is cancelled.
+constexpr double TAPE_PEEK_MOVE_TOLERANCE = 4.0;
 
 /**
  * @brief Small overlay drawing the persistent "Capture PDF Region" rectangle.
@@ -236,6 +238,9 @@ XojPageView::XojPageView(XournalView* xournal, const PageRef& page):
 
 XojPageView::~XojPageView() {
     this->unregisterFromHandler();
+
+    // Never leave a tape hidden if this view is destroyed mid-peek.
+    this->cancelTapePeek(true);
 
     this->selectionPopupShow.cancel();
     if (XournalView* xournal = this->getXournal()) {
@@ -390,8 +395,10 @@ auto XojPageView::onButtonPressEvent(const PositionInputData& pos) -> bool {
     x /= zoom;
     y /= zoom;
 
-    // Tape peek: with a selection tool, a stationary long-press on a placed tape reveals it until release.
-    if (isSelectToolType(h->getToolType())) {
+    // Tape peek: a stationary long-press on a placed tape reveals it until release. Works with the pen, the hand
+    // (scroll) tool and the selection tools; the highlighter is excluded. startTapePeek() no-ops when not on a tape.
+    const ToolType toolType = h->getToolType();
+    if (toolType == TOOL_PEN || toolType == TOOL_HAND || isSelectToolType(toolType)) {
         this->startTapePeek(x, y);
     }
 
@@ -699,12 +706,11 @@ auto XojPageView::onMotionNotifyEvent(const PositionInputData& pos) -> bool {
     double x = pos.x / zoom;
     double y = pos.y / zoom;
 
-    // Moving while a long-press peek is pending (or active) cancels it, as it is no longer a stationary press.
-    if (this->tapePeekTimer || this->peekedTape) {
-        constexpr double PEEK_MOVE_TOLERANCE = 4.0;  // page units
-        if (std::hypot(x - this->tapePeekStart.x, y - this->tapePeekStart.y) > PEEK_MOVE_TOLERANCE) {
-            this->cancelTapePeek(true);
-        }
+    // A pending long-press peek is cancelled by moving away: it is no longer a stationary press (drag = draw).
+    // Once revealed, movement is ignored so the peek stays until release.
+    if (this->tapePeekTimer && std::hypot(x - this->tapePeekStart.x, y - this->tapePeekStart.y) >
+                                      TAPE_PEEK_MOVE_TOLERANCE) {
+        this->cancelTapePeek(true);
     }
 
     ToolHandler* h = xournal->getControl()->getToolHandler();
@@ -823,10 +829,33 @@ void XojPageView::setPeekedTapeRevealed(bool revealed) {
     this->peekedTape->setRevealed(revealed);
     const auto& bb = this->peekedTape->getBoundingBox();
     this->rerenderRect(bb.x, bb.y, bb.width, bb.height);
+
+    // If the tape is being held by a floating selection (Select Object), its cached rendering must be dropped too.
+    if (EditSelection* selection = this->xournal->getSelection(); selection && selection->getView() == this) {
+        selection->invalidateCachedView();
+        this->xournal->repaintSelection(true);
+    }
 }
 
 auto XojPageView::tapePeekTimeout(XojPageView* self) -> gboolean {
     self->tapePeekTimer.consume();  // this source is firing now
+
+    // Holding over a tape with the pen started a shape on press: abort it so the peek commits nothing. The input
+    // sequence is intentionally NOT reset (no currentSequenceDeviceId change), so the release still reaches us and
+    // restores the tape.
+    if (self->inputHandler) {
+        self->inputHandler->onSequenceCancelEvent();
+        if (auto* h = dynamic_cast<SplineHandler*>(self->inputHandler.get()); h) {
+            if (!h->getStroke()) {
+                xoj_assert(hasNoViewOf(self->overlayViews, self->inputHandler.get()));
+                self->inputHandler.reset();
+            }
+        } else {
+            xoj_assert(hasNoViewOf(self->overlayViews, self->inputHandler.get()));
+            self->inputHandler.reset();
+        }
+    }
+
     self->setPeekedTapeRevealed(true);
     return G_SOURCE_REMOVE;
 }

@@ -34,9 +34,10 @@ Next:
 ## Tape Mode (Draw Shape dropdown) - cover/peek
 UX: A "Tape Mode" checkbox in the Draw Shape dropdown (default OFF, runtime only). When ON, Draw Rectangle draws a solid
 opaque rectangle in the CURRENT tool color. While dragging you only see the rectangle OUTLINE (so you can see the area
-being covered); on release it becomes a solid fill. With a Select tool, press-and-hold ~1000ms on a placed tape makes it
-FULLY INVISIBLE (peek at what it hides); releasing (or moving away) restores the solid tape. Tape is a normal vector
-Stroke: selectable/movable/deletable, saved in .xopp, no raster.
+being covered); on release it becomes a solid fill. Press-and-hold ~400ms (still) on a placed tape makes it FULLY
+INVISIBLE (peek at what it hides); releasing restores the solid tape. Peek works with pen, hand/scroll and select tools
+(not highlighter); with the pen, a drag before the timer draws normally, a hold peeks and commits nothing. Tape is a
+normal vector Stroke: selectable/movable/deletable, saved in .xopp, no raster.
 Files/functions (all minimal edits on top of the existing tape commit):
 - src/core/enums/Action.enum.h: `TOGGLE_TAPE_MODE` (last, before ENUMERATOR_COUNT).
 - src/core/enums/generated/Action.NameMap.generated.h: `"toggle-tape-mode"` (regenerate: `cd src/core/enums && php generateConvert.php`; order MUST match the enum).
@@ -46,9 +47,10 @@ Files/functions (all minimal edits on top of the existing tape commit):
 - src/core/control/tools/BaseShapeHandler.cpp: press -> if tape+rectangle `stroke->setFill(-1)` (outline preview); release -> same condition `stroke->setFill(255)` before addElement/undo (solid, current color). Stroke color already set by InputHandler::createStroke.
 - src/core/model/Stroke.h/.cpp: transient `bool revealed` + `isRevealed()/setRevealed()`. NOT serialized, NOT copied by cloneStroke() (never saved/duplicated).
 - src/core/view/StrokeView.cpp (draw): early `return` when `s->isRevealed()` -> tape invisible while peeked.
-- src/core/gui/PageView.h/.cpp: peek logic. `findTapeAt(x,y)` = topmost PEN stroke with getFill()==255 whose bbox contains the point (bbox test is fine since tapes are axis-aligned rectangles). On press with `isSelectToolType` -> startTapePeek (records start, arms 1000ms `g_timeout_add`, member `tapePeekTimer` + `peekedTape`). Timeout -> setRevealed(true)+rerenderRect(bbox). Motion beyond ~4pt -> cancelTapePeek(true). Release/onSequenceCancelEvent -> cancelTapePeek(true) (restores). Helpers: startTapePeek/cancelTapePeek/setPeekedTapeRevealed/tapePeekTimeout.
+- src/core/gui/PageView.h/.cpp: peek logic. `findTapeAt(x,y)` = topmost PEN stroke with getFill()==255 whose bbox contains the point (bbox test is fine since tapes are axis-aligned rectangles). On press with TOOL_PEN / TOOL_HAND / `isSelectToolType` -> startTapePeek (records start, arms `TAPE_PEEK_DELAY_MS`=400 `g_timeout_add`, members `tapePeekTimer` + `peekedTape`). Timeout -> setRevealed(true)+rerenderRect(bbox); if a pen shape is in progress it is aborted (inputHandler->onSequenceCancelEvent + reset, WITHOUT touching currentSequenceDeviceId) so a hold commits nothing. Motion beyond `TAPE_PEEK_MOVE_TOLERANCE`=4pt cancels ONLY while the timer is pending (after reveal, movement is ignored). Release/onSequenceCancelEvent/destructor -> cancelTapePeek(true) (restores). Helpers: startTapePeek/cancelTapePeek/setPeekedTapeRevealed/tapePeekTimeout.
+- src/core/control/tools/EditSelection.h/.cpp + EditSelectionContents.h/.cpp: `invalidateCachedView()` (public wrapper over deleteViewBuffer) so a floating Select-Object tape redraws hidden/visible on peek. Called from setPeekedTapeRevealed when the tape is the active selection (+ xournal->repaintSelection(true)).
 Why: Draw Rectangle -> PageView::onButtonPressEvent -> RectangleHandler(BaseShapeHandler). Preview = ShapeToolView drawing stroke->getFill(); peek hides via StrokeView; rerenderRect schedules a real re-render. Peek only lives during one press (release always clears), so no dangling pointer on delete/undo.
-Known limitation (accepted): with Select tools a long-press peek that ends in a release can also select the tape (tap still registered).
+Known limitations (accepted): (1) a long-press peek that ends in release with a select tool can also select the tape (tap still registered); (2) a tape that is ALREADY selected is grabbed by the selection-move path before reaching the page, so deselect first to re-peek; (3) hand/scroll tool motion goes to scrolling (never reaches onMotionNotifyEvent), so scrolling while holding ~400ms over a tape may reveal mid-scroll — release restores. Revert hand-tool peek here if it interferes with scrolling.
 Gotchas: tape state runtime-only; no raster; generated name map order matters; getSelectedLayer() is the hit-test layer (peek ignores other layers/tapes).
 
 ## GitHub Actions
