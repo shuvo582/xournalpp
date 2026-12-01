@@ -31,6 +31,7 @@
 #include "control/settings/PageTemplateSettings.h"  // for PageTemplateSettings
 #include "control/settings/Settings.h"              // for Settings
 #include "control/tools/ArrowHandler.h"             // for ArrowHandler
+#include "control/tools/ClipsManager.h"             // for ClipsManager
 #include "control/tools/CoordinateSystemHandler.h"  // for CoordinateSystemH...
 #include "control/tools/EditSelection.h"            // for EditSelection
 #include "control/tools/EllipseHandler.h"           // for EllipseHandler
@@ -769,6 +770,16 @@ void XojPageView::addSelectionToCurrentPage() {
     if (EditSelection* selection = this->xournal->getSelection()) {
         const double offset = 20.0 / this->xournal->getZoom();
         selection->duplicateSelection(offset, offset);
+    }
+    this->clearCaptureRegion();
+    // Clear the selection through the Esc/click-away path so the original elements return to the page unchanged.
+    this->xournal->clearSelection();
+    hideSelectionPopup();
+}
+
+void XojPageView::addSelectionToLibrary() {
+    if (EditSelection* selection = this->xournal->getSelection()) {
+        ClipsManager::saveSelection(selection);
     }
     this->clearCaptureRegion();
     // Clear the selection through the Esc/click-away path so the original elements return to the page unchanged.

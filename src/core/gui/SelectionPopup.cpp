@@ -107,7 +107,7 @@ void SelectionPopup::show(XojPageView* target, int x, int y, bool showCurrentPag
     // Set per-button visibility after show_all (which would otherwise show everything).
     for (const auto& [action, button]: this->actionButtons) {
         bool visible = true;
-        if (action == &XojPageView::addSelectionToCurrentPage) {
+        if (action == &XojPageView::addSelectionToCurrentPage || action == &XojPageView::addSelectionToLibrary) {
             visible = showCurrentPageAction;
         } else if (action == &XojPageView::addSelectionToNewPage) {
             visible = showNewPageAction;

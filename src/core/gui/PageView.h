@@ -251,6 +251,11 @@ private:
     void addSelectionToCurrentPage();
 
     /**
+     * Saves the current selection to the clips library in the user config folder (one .xopp per clip)
+     */
+    void addSelectionToLibrary();
+
+    /**
      * Inserts a new page (same size/background) right after the current one, moves the following pages right, and
      * duplicates the current selection onto it at the same coordinates (one undoable action)
      */
