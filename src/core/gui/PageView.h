@@ -14,6 +14,7 @@
 #include <cstddef>  // for size_t
 #include <memory>   // for unique_ptr, shared_ptr
 #include <mutex>    // for mutex
+#include <optional> // for optional
 #include <string>   // for string
 #include <vector>   // for vector
 
@@ -255,6 +256,28 @@ private:
      */
     void addSelectionToNewPage();
 
+    /**
+     * With "Capture PDF Region" on: records the given page-coordinate rectangle and shows a persistent box.
+     */
+    void addCaptureRegion(const xoj::util::Rectangle<double>& rect);
+
+    /**
+     * Clears the persistent capture box and region, if any.
+     */
+    void clearCaptureRegion();
+
+    /**
+     * Deferred show of the panel at the release point for a captured region. If hasElements is false the panel shows
+     * only the "Add to new page" action.
+     */
+    void showCapturePopup(const PositionInputData& pos, bool hasElements);
+
+    /**
+     * With "Capture PDF Region" on: inserts a new page with the captured region as an image (PDF source) and/or
+     * clones the selected elements on top, centered (one undoable action).
+     */
+    void addCaptureRegionToNewPage();
+
     void deleteView(xoj::view::OverlayView* v);
 
 private:
@@ -347,4 +370,10 @@ private:
      */
     std::weak_ptr<XojPage> lastNewPage;
     std::weak_ptr<XojPage> lastNewPageSource;
+
+    /**
+     * "Capture PDF Region": the captured rectangle (page coordinates) and the overlay drawing its box.
+     */
+    std::optional<xoj::util::Rectangle<double>> captureRegion;
+    xoj::view::OverlayView* captureRegionView = nullptr;
 };

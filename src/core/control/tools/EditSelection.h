@@ -296,6 +296,13 @@ public:
      */
     void duplicateSelectionOnPage(const PageRef& page, Layer* layer);
 
+    /**
+     * Clone the selected elements (accounting for any pending translation) into the given page's layer, shifted by
+     * (dx, dy) after the pending translation. No undo action is added: the caller is responsible for the insertion's
+     * undo.
+     */
+    void duplicateSelectionOnPageAt(const PageRef& page, Layer* layer, double dx, double dy);
+
 public:
     XojPageView* getView();
 

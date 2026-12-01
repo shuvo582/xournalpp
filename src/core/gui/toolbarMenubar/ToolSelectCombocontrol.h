@@ -21,4 +21,7 @@ class ToolSelectCombocontrol: public ComboToolButton {
 public:
     ToolSelectCombocontrol(std::string id, IconNameHelper& icons, const ActionDatabase& db, bool hideAudio);
     ~ToolSelectCombocontrol() override = default;
+
+protected:
+    void appendExtraEntries(GtkBox* box) const override;
 };

@@ -46,7 +46,7 @@ public:
 
 public:
     /// Show the panel anchored at the provided point (widget-coordinates) for the given target page view.
-    void show(XojPageView* target, int x, int y);
+    void show(XojPageView* target, int x, int y, bool showCurrentPageAction = true, bool showNewPageAction = true);
 
     /**
      * Show the panel just below the given rectangle (scrolled-window coordinates), horizontally centered on it,
@@ -75,6 +75,9 @@ private:
     xoj::util::Point<int> position{};
     bool belowRect = false;
     GdkRectangle anchorRect{};
+
+    /// Action buttons, in table order, for per-show visibility control.
+    std::vector<std::pair<Action, GtkWidget*>> actionButtons;
 
     std::vector<std::pair<GObject*, gulong>> signals;
 };

@@ -55,6 +55,11 @@ protected:
 
     GtkWidget* getNewToolIcon() const override;
 
+    /**
+     * @brief Hook for derived classes to append extra widgets (e.g. check items) to the dropdown menu.
+     */
+    virtual void appendExtraEntries(GtkBox* box) const {}
+
 protected:
     const Entries entries;
     ActionRef gAction;

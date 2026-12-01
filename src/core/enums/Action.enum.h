@@ -176,6 +176,7 @@ enum class Action : size_t {
 
     // Miscellaneous
     POSITION_HIGHLIGHTING,
+    TOGGLE_PDF_REGION_CAPTURE,
 
     // Keep this last value
     ENUMERATOR_COUNT

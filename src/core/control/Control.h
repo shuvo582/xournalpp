@@ -323,6 +323,10 @@ public:
     PluginController* getPluginController() const;
     const Palette& getPalette() const;
 
+    /// Whether the "Capture PDF Region" toggle is on (runtime only, not persisted)
+    bool isPdfRegionCaptureEnabled() const { return pdfRegionCaptureEnabled; }
+    void setPdfRegionCaptureEnabled(bool enabled) { pdfRegionCaptureEnabled = enabled; }
+
     /**
      * Show floating toolbox at specified coordinates
      * @param x x coordinate relative to main window
@@ -478,6 +482,9 @@ private:
 
     UndoRedoHandler* undoRedo = nullptr;
     ZoomControl* zoom = nullptr;
+
+    /// Runtime-only "Capture PDF Region" toggle (default off, not saved)
+    bool pdfRegionCaptureEnabled = false;
 
     Settings* settings = nullptr;
     std::unique_ptr<Palette> palette;

@@ -57,6 +57,7 @@
 #include "gui/scroll/ScrollHandling.h"              // for ScrollHandling
 #include "model/Document.h"                         // for Document
 #include "model/Element.h"                          // for Element, ELEMENT_...
+#include "model/Image.h"                            // for Image
 #include "model/Layer.h"                            // for Layer, Layer::Index
 #include "model/LinkDestination.h"                  // for LinkDestination
 #include "model/PageRef.h"                          // for PageRef
@@ -66,7 +67,7 @@
 #include "model/XojPage.h"                          // for XojPage
 #include "pdf/base/XojPdfAction.h"                  // for XojPdfAction
 #include "pdf/base/XojPdfDocument.h"                // for XojPdfDocument
-#include "pdf/base/XojPdfPage.h"                    // for XojPdfRectangle
+#include "pdf/base/XojPdfPage.h"                    // for XojPdfRectangle, XojPdfPage
 #include "undo/DeleteUndoAction.h"                  // for DeleteUndoAction
 #include "undo/InsertUndoAction.h"                  // for InsertUndoAction
 #include "undo/MoveUndoAction.h"                    // for MoveUndoAction
@@ -74,6 +75,7 @@
 #include "undo/UndoRedoHandler.h"                   // for UndoRedoHandler
 #include "util/Assert.h"                            // for xoj_assert
 #include "util/Color.h"                             // for rgb_to_GdkRGBA
+#include "util/Matrix.h"                            // for Matrix
 #include "util/Range.h"                             // for Range
 #include "util/Rectangle.h"                         // for Rectangle
 #include "util/Util.h"                              // for npos
@@ -81,6 +83,7 @@
 #include "util/glib_casts.h"                        // for destroy_cb, closure_notify_cb
 #include "util/gtk4_helper.h"                       // for gtk_box_append
 #include "util/i18n.h"                              // for _F, FC, FS, _
+#include "util/raii/CairoWrappers.h"                // for CairoSaveGuard, CairoSurfaceSPtr
 #include "util/raii/CLibrariesSPtr.h"               // for adopt
 #include "util/safe_casts.h"                        // for ceil_cast, floor_cast, round_cast
 #include "util/serdesstream.h"                      // for serdes_stream
@@ -101,6 +104,32 @@ class OverlayBase;
 
 using std::string;
 using xoj::util::Rectangle;
+
+namespace {
+/**
+ * @brief Small overlay drawing the persistent "Capture PDF Region" rectangle.
+ */
+class CaptureRegionView: public xoj::view::OverlayView {
+public:
+    CaptureRegionView(XojPageView* parent, xoj::util::Rectangle<double> rect, Color color):
+            OverlayView(parent), rect(rect), color(color) {}
+    ~CaptureRegionView() override = default;
+
+    void draw(cairo_t* cr) const override {
+        xoj::util::CairoSaveGuard saveGuard(cr);
+        cairo_set_line_width(cr, 1.0 / this->parent->getZoom());
+        Util::cairo_set_source_rgbi(cr, this->color);
+        cairo_rectangle(cr, this->rect.x, this->rect.y, this->rect.width, this->rect.height);
+        cairo_stroke(cr);
+    }
+
+    bool isViewOf(const OverlayBase* overlay) const override { return false; }
+
+private:
+    xoj::util::Rectangle<double> rect;
+    Color color;
+};
+};  // namespace
 
 XojPageView::XojPageView(XournalView* xournal, const PageRef& page):
         page(page),
@@ -343,6 +372,8 @@ auto XojPageView::onButtonPressEvent(const PositionInputData& pos) -> bool {
                h->getToolType() == TOOL_SELECT_PDF_TEXT_LINEAR || h->getToolType() == TOOL_SELECT_PDF_TEXT_RECT) {
         if (h->getToolType() == TOOL_SELECT_RECT) {
             if (!selector) {
+                // A new drag replaces any previous capture region.
+                this->clearCaptureRegion();
                 this->selector = std::make_unique<RectangularSelector>(x, y);
                 this->overlayViews.emplace_back(std::make_unique<xoj::view::SelectorView>(
                         this->selector.get(), this, this->settings->getSelectionColor()));
@@ -739,10 +770,21 @@ void XojPageView::addSelectionToCurrentPage() {
         const double offset = 20.0 / this->xournal->getZoom();
         selection->duplicateSelection(offset, offset);
     }
+    this->clearCaptureRegion();
+    // Clear the selection through the Esc/click-away path so the original elements return to the page unchanged.
+    this->xournal->clearSelection();
     hideSelectionPopup();
 }
 
 void XojPageView::addSelectionToNewPage() {
+    if (this->captureRegion) {
+        this->addCaptureRegionToNewPage();
+        this->clearCaptureRegion();
+        this->xournal->clearSelection();
+        hideSelectionPopup();
+        return;
+    }
+
     Control* control = this->xournal->getControl();
     EditSelection* selection = this->xournal->getSelection();
     if (control && selection) {
@@ -799,6 +841,8 @@ void XojPageView::addSelectionToNewPage() {
             this->lastNewPageSource = source;
         }
     }
+    this->clearCaptureRegion();
+    this->xournal->clearSelection();
     hideSelectionPopup();
 }
 
@@ -808,6 +852,181 @@ void XojPageView::deleteView(xoj::view::OverlayView* view) {
     if (it != this->overlayViews.end()) {
         this->overlayViews.erase(it);
     }
+}
+
+void XojPageView::addCaptureRegion(const xoj::util::Rectangle<double>& rect) {
+    this->clearCaptureRegion();
+
+    this->captureRegion = rect;
+    auto view = std::make_unique<CaptureRegionView>(this, rect, this->settings->getSelectionColor());
+    this->captureRegionView = view.get();
+    this->overlayViews.emplace_back(std::move(view));
+    this->repaintPage();
+}
+
+void XojPageView::clearCaptureRegion() {
+    if (!this->captureRegion) {
+        return;
+    }
+    this->captureRegion.reset();
+    if (this->captureRegionView) {
+        this->deleteView(this->captureRegionView);
+        this->captureRegionView = nullptr;
+    }
+    this->repaintPage();
+}
+
+void XojPageView::showCapturePopup(const PositionInputData& pos, bool hasElements) {
+    auto p = getPixelPosition();
+    auto q = this->getXournal()->getScrollHandling()->getPosition();
+    struct ShowData {
+        XojPageView* view;
+        int x;
+        int y;
+        bool hasElements;
+    };
+    auto* data = new ShowData{this, floor_cast<int>(p.x - q.x + pos.x), floor_cast<int>(p.y - q.y + pos.y),
+                              hasElements};
+
+    this->selectionPopupShow = g_idle_add_full(
+            G_PRIORITY_DEFAULT_IDLE,
+            [](gpointer d) -> gboolean {
+                auto* data = static_cast<ShowData*>(d);
+                XojPageView* view = data->view;
+                view->selectionPopupShow.consume();  // the source is being removed now
+                XournalView* xournal = view->getXournal();
+                Control* control = xournal->getControl();
+                if (view->captureRegion && control && control->getWindow()) {
+                    if (SelectionPopup* popup = control->getWindow()->getSelectionPopup(); popup) {
+                        popup->show(view, data->x, data->y, /*showCurrentPageAction=*/data->hasElements,
+                                    /*showNewPageAction=*/true);
+                    }
+                }
+                return G_SOURCE_REMOVE;
+            },
+            data, xoj::util::destroy_cb<ShowData>);
+}
+
+void XojPageView::addCaptureRegionToNewPage() {
+    Control* control = this->xournal->getControl();
+    if (!control || !this->captureRegion) {
+        return;
+    }
+    PageRef source = this->getPage();
+    const xoj::util::Rectangle<double> region = *this->captureRegion;
+    EditSelection* selection = this->xournal->getSelection();
+
+    Document* doc = control->getDocument();
+    size_t sourceNo = doc->indexOf(source);
+    if (sourceNo == npos) {
+        sourceNo = control->getCurrentPageNo();
+    }
+
+    const bool isPdf = source->getBackgroundType().isPdfPage();
+    if (!isPdf && !selection) {
+        // Nothing to copy: do not create a page.
+        return;
+    }
+
+    const double pageW = source->getWidth();
+    const double pageH = source->getHeight();
+    constexpr double margin = 20.0;
+
+    // Shift so the captured region is centered on the new page (20pt top/left margin when it is too large).
+    double dx;
+    double dy;
+    if (region.width > pageW) {
+        dx = margin - region.x;
+    } else {
+        dx = pageW / 2.0 - (region.x + region.width / 2.0);
+    }
+    if (region.height > pageH) {
+        dy = margin - region.y;
+    } else {
+        dy = pageH / 2.0 - (region.y + region.height / 2.0);
+    }
+
+    // Ascending clip order, positions recomputed from the document.
+    size_t insertPos = sourceNo + 1;
+    PageRef lastCreated = this->lastNewPage.lock();
+    PageRef lastSource = this->lastNewPageSource.lock();
+    if (lastCreated && lastSource == source) {
+        const size_t lastIdx = doc->indexOf(lastCreated);
+        if (lastIdx != npos && lastIdx > sourceNo) {
+            insertPos = lastIdx + 1;
+        }
+    }
+
+    auto newPage = std::make_shared<XojPage>(pageW, pageH);
+    const auto& selected = control->getPageBackgroundChangeController()->getPageTypeForNewPages();
+    if (!selected) {
+        if (isPdf) {
+            newPage->setBackgroundType(PageType(PageTypeFormat::Plain));
+            newPage->setBackgroundColor(Colors::white);
+        } else {
+            PageBackgroundChangeController::copyBackgroundFromOtherPage(newPage, source);
+        }
+    } else if (selected->isPdfPage() || selected->isImagePage()) {
+        newPage->setBackgroundType(PageType(PageTypeFormat::Plain));
+        newPage->setBackgroundColor(Colors::white);
+    } else {
+        newPage->setBackgroundType(selected.value());
+        newPage->setBackgroundColor(control->getSettings()->getPageTemplateSettings().getBackgroundColor());
+    }
+
+    Layer* newLayer = newPage->getSelectedLayer();
+
+    // PDF source: render the captured region at ~150 DPI into one Image element.
+    if (isPdf) {
+        constexpr double renderDpi = 150.0;
+        const double scale = renderDpi / 72.0;  // page units (pt) -> pixels
+        const int pxW = std::max(1, round_cast<int>(region.width * scale));
+        const int pxH = std::max(1, round_cast<int>(region.height * scale));
+
+        XojPdfPageSPtr pdfPage = source->getPdfPageNr() != npos ? doc->getPdfPage(source->getPdfPageNr()) : nullptr;
+        if (pdfPage) {
+            xoj::util::CairoSurfaceSPtr surface(
+                    cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pxW, pxH), xoj::util::adopt);
+            cairo_t* cr = cairo_create(surface.get());
+            cairo_set_source_rgb(cr, 1., 1., 1.);
+            cairo_paint(cr);
+            cairo_scale(cr, scale, scale);
+            cairo_translate(cr, -region.x, -region.y);
+            pdfPage->render(cr);
+            cairo_destroy(cr);
+
+            const cairo_write_func_t writeFunc = [](void* bufferPtr, const unsigned char* data,
+                                                    unsigned int length) -> cairo_status_t {
+                reinterpret_cast<std::string*>(bufferPtr)->append(reinterpret_cast<const char*>(data), length);
+                return CAIRO_STATUS_SUCCESS;
+            };
+            std::string png;
+            cairo_surface_write_to_png_stream(surface.get(), writeFunc, &png);
+
+            auto image = std::make_unique<Image>();
+            image->setImage(std::move(png));
+            if (!image->renderBuffer().has_value()) {
+                // Position so that region.origin maps to (region.x + dx, region.y + dy).
+                image->setTransformation(xoj::util::Matrix::TRANSLATION(region.x + dx, region.y + dy) *
+                                         xoj::util::Matrix::SCALING(1.0 / scale, 1.0 / scale));
+                doc->lock();
+                newLayer->addElement(std::move(image));
+                doc->unlock();
+            }
+        }
+    }
+
+    // Clone any selected (in-rectangle) elements on top, shifted so the region centers on the new page.
+    if (selection) {
+        selection->duplicateSelectionOnPageAt(newPage, newLayer, dx, dy);
+    }
+
+    // Do not scroll to / select the new page: keep the view on the source.
+    control->insertPage(newPage, insertPos, /*shouldScrollToPage=*/false);
+    control->firePageSelected(source);
+
+    this->lastNewPage = newPage;
+    this->lastNewPageSource = source;
 }
 
 auto XojPageView::onButtonReleaseEvent(const PositionInputData& pos) -> bool {
@@ -905,8 +1124,30 @@ auto XojPageView::onButtonReleaseEvent(const PositionInputData& pos) -> bool {
 
     if (this->selector) {
         const bool aggregate = pos.isShiftDown() && xournal->getSelection();
+        const bool captureMode =
+                control->isPdfRegionCaptureEnabled() && control->getToolHandler()->getToolType() == TOOL_SELECT_RECT;
+
+        // In capture mode, remember the drawn rectangle (page coordinates) before finalize deletes the selector view.
+        xoj::util::Rectangle<double> captureRect{};
+        bool capture = false;
+        if (captureMode) {
+            const double zoom = xournal->getZoom();
+            if (!this->selector->userTapped(zoom)) {
+                const auto& pts = this->selector->getBoundary();
+                if (!pts.empty()) {
+                    Range rg;
+                    for (const auto& p: pts) {
+                        rg.addPoint(p.x, p.y);
+                    }
+                    captureRect = Rectangle<double>(rg);
+                    capture = true;
+                }
+            }
+        }
+
         size_t layerOfFinalizedSel = this->selector->finalize(this->page, aggregate, control->getDocument());
 
+        bool hasElements = false;
         if (layerOfFinalizedSel) {
             xournal->setSelection([&]() {
                 if (aggregate) {
@@ -921,8 +1162,9 @@ auto XojPageView::onButtonReleaseEvent(const PositionInputData& pos) -> bool {
                 }
             }()
                                           .release());
+            hasElements = true;
 
-            if (!aggregate && control->getToolHandler()->getToolType() == TOOL_SELECT_RECT) {
+            if (!capture && !aggregate && control->getToolHandler()->getToolType() == TOOL_SELECT_RECT) {
                 showSelectionPopup(pos);
             }
         } else if (const double zoom = xournal->getZoom(); selector->userTapped(zoom)) {
@@ -933,6 +1175,11 @@ auto XojPageView::onButtonReleaseEvent(const PositionInputData& pos) -> bool {
             }
         }
         this->selector.reset();
+
+        if (capture) {
+            this->addCaptureRegion(captureRect);
+            this->showCapturePopup(pos, hasElements);
+        }
     } else if (this->textEditor) {
         this->textEditor->mouseReleased();
     }
@@ -955,9 +1202,14 @@ auto XojPageView::onKeyPressEvent(const KeyEvent& event) -> bool {
         if (Control* control = this->getXournal()->getControl(); control && control->getWindow()) {
             if (SelectionPopup* popup = control->getWindow()->getSelectionPopup();
                 popup && popup->isVisible()) {
+                this->clearCaptureRegion();
                 hideSelectionPopup();
                 return true;
             }
+        }
+        if (this->captureRegion) {
+            this->clearCaptureRegion();
+            return true;
         }
     }
 

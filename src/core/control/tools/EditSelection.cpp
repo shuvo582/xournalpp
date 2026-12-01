@@ -807,31 +807,35 @@ void EditSelection::duplicateSelection(double dx, double dy) {
 }
 
 void EditSelection::duplicateSelectionOnPage(const PageRef& page, Layer* layer) {
-    // Account for any pending translation of the selection (e.g. keyboard moves)
-    const auto currentBounds = this->getRect();
-    const auto originalBounds = this->getOriginalBounds();
-    const double pendingDx = currentBounds.x - originalBounds.x;
-    const double pendingDy = currentBounds.y - originalBounds.y;
-
     // Center the (tight) selection on the new page on both axes. If the selection is larger than the page on an
-    // axis, align its top/left edge to a 20pt margin instead.
+    // axis, align its top/left edge to a 20pt margin instead. duplicateSelectionOnPageAt adds the pending translation.
     const auto bounds = this->getSnappedBounds();
     constexpr double margin = 20.0;
     const double pageW = page->getWidth();
     const double pageH = page->getHeight();
 
-    double dx = pendingDx;
-    double dy = pendingDy;
+    double dx;
+    double dy;
     if (bounds.width > pageW) {
-        dx += margin - bounds.x;
+        dx = margin - bounds.x;
     } else {
-        dx += pageW / 2.0 - (bounds.x + bounds.width / 2.0);
+        dx = pageW / 2.0 - (bounds.x + bounds.width / 2.0);
     }
     if (bounds.height > pageH) {
-        dy += margin - bounds.y;
+        dy = margin - bounds.y;
     } else {
-        dy += pageH / 2.0 - (bounds.y + bounds.height / 2.0);
+        dy = pageH / 2.0 - (bounds.y + bounds.height / 2.0);
     }
+
+    duplicateSelectionOnPageAt(page, layer, dx, dy);
+}
+
+void EditSelection::duplicateSelectionOnPageAt(const PageRef& page, Layer* layer, double dx, double dy) {
+    // Account for any pending translation of the selection (e.g. keyboard moves)
+    const auto currentBounds = this->getRect();
+    const auto originalBounds = this->getOriginalBounds();
+    dx += currentBounds.x - originalBounds.x;
+    dy += currentBounds.y - originalBounds.y;
 
     Document* doc = this->view->getXournal()->getControl()->getDocument();
 

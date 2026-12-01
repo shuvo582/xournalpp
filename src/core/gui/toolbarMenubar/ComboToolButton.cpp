@@ -78,6 +78,8 @@ auto ComboToolButton::createItem(bool horizontal) -> xoj::util::WidgetSPtr {
             gtk_box_append(box, createPopoverEntry(gAction.get(), t));
         }
 
+        this->appendExtraEntries(box);
+
         gtk_widget_show_all(GTK_WIDGET(box));
     }
 

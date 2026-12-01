@@ -33,7 +33,14 @@ SelectionPopup::SelectionPopup(MainWindow* mainWindow, GtkOverlay* overlay,
     gtk_button_set_child(GTK_BUTTON(closeButton),
                          gtk_image_new_from_icon_name("window-close", GTK_ICON_SIZE_SMALL_TOOLBAR));
     g_signal_connect(closeButton, "clicked",
-                     G_CALLBACK(+[](GtkButton*, gpointer data) { static_cast<SelectionPopup*>(data)->hide(); }), this);
+                     G_CALLBACK(+[](GtkButton*, gpointer data) {
+                         auto* self = static_cast<SelectionPopup*>(data);
+                         if (XojPageView* target = self->target) {
+                             target->clearCaptureRegion();
+                         }
+                         self->hide();
+                     }),
+                     this);
     gtk_box_append(GTK_BOX(panel), closeButton);
 
     GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
@@ -65,6 +72,7 @@ SelectionPopup::SelectionPopup(MainWindow* mainWindow, GtkOverlay* overlay,
                               new State(this, action), xoj::util::closure_notify_cb<State>, (GConnectFlags)0);
 
         gtk_box_append(GTK_BOX(row), button);
+        this->actionButtons.emplace_back(action, button);
     }
 
     this->widget.reset(panel, xoj::util::adopt);
@@ -87,7 +95,7 @@ SelectionPopup::~SelectionPopup() {
     gtk_overlay_remove_overlay(this->overlay, this->widget.get());
 }
 
-void SelectionPopup::show(XojPageView* target, int x, int y) {
+void SelectionPopup::show(XojPageView* target, int x, int y, bool showCurrentPageAction, bool showNewPageAction) {
     this->target = target;
     this->position = xoj::util::Point<int>{x, y};
     this->belowRect = false;
@@ -95,6 +103,17 @@ void SelectionPopup::show(XojPageView* target, int x, int y) {
     // Hide first so the overlay re-queries get-child-position and moves the panel to the new anchor.
     gtk_widget_hide(this->widget.get());
     gtk_widget_show_all(this->widget.get());
+
+    // Set per-button visibility after show_all (which would otherwise show everything).
+    for (const auto& [action, button]: this->actionButtons) {
+        bool visible = true;
+        if (action == &XojPageView::addSelectionToCurrentPage) {
+            visible = showCurrentPageAction;
+        } else if (action == &XojPageView::addSelectionToNewPage) {
+            visible = showNewPageAction;
+        }
+        gtk_widget_set_visible(button, visible);
+    }
     gtk_widget_queue_resize(GTK_WIDGET(this->overlay));
 }
 
@@ -106,6 +125,9 @@ void SelectionPopup::showBelowRect(XojPageView* target, GdkRectangle rect) {
     // Hide first so the overlay re-queries get-child-position and moves the panel to the new anchor.
     gtk_widget_hide(this->widget.get());
     gtk_widget_show_all(this->widget.get());
+    for (const auto& [action, button]: this->actionButtons) {
+        gtk_widget_set_visible(button, true);
+    }
     gtk_widget_queue_resize(GTK_WIDGET(this->overlay));
 }
 

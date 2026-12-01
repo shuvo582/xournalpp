@@ -28,6 +28,8 @@ Done:
 - "Add to new page" centers clones on the new page (20pt top/left margin if larger than page on an axis).
 - "Add to new page" background follows the toolbar New Page dropdown; never copies a PDF background (PDF/Image selections and PDF "copy current" fall back to Plain/white).
 - "Add to new page" keeps the view on the source page (no scroll/select of the new page) and lands repeated clips in ascending click order (weak refs, doc-recomputed). One undo step per clip.
+- Both panel actions now clear the selection via XournalView::clearSelection (Esc/click-away path) so originals return to the page unchanged; panel hides.
+- "Capture PDF Region" toggle (Action::TOGGLE_PDF_REGION_CAPTURE, runtime-only, default off) added as a check item in the selection dropdown (ComboToolButton::appendExtraEntries hook → ToolSelectCombocontrol). PageView keeps a captureRegion + CaptureRegionView overlay; on Select-Rectangle release with toggle ON the panel always shows at the release point (only "Add to new page" when nothing selected); box persists until action/Esc/new drag. Add-to-new-page renders the PDF region at ~150 DPI as one Image + clones in-rect elements on top, centered (20pt margin if oversize); non-PDF copies elements only (no-op if none).
 
 Next:
 - Verify on GTK build in CI (no local build). Tune panel styling if needed.

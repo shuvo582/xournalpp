@@ -1137,3 +1137,13 @@ struct ActionProperties<Action::POSITION_HIGHLIGHTING> {
         ctrl->getSettings()->setHighlightPosition(enable);
     }
 };
+
+template <>
+struct ActionProperties<Action::TOGGLE_PDF_REGION_CAPTURE> {
+    using state_type = bool;
+    static state_type initialState(Control*) { return false; }
+    static void callback(GSimpleAction* ga, GVariant* p, Control* ctrl) {
+        g_simple_action_set_state(ga, p);
+        ctrl->setPdfRegionCaptureEnabled(g_variant_get_boolean(p));
+    }
+};
