@@ -25,6 +25,11 @@ StrokeView::StrokeView(const Stroke* s): s(s) {}
 
 void StrokeView::draw(const Context& ctx) const {
 
+    if (s->isRevealed()) {
+        // Tape peek: draw nothing so the covered content shows through.
+        return;
+    }
+
     if (s->getPointCount() < 2) {
         // Should not happen
         g_warning("View::StrokeView::draw empty stroke...");

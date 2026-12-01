@@ -223,6 +223,10 @@ auto Stroke::getFill() const -> int { return fill; }
  */
 void Stroke::setFill(int fill) { this->fill = fill; }
 
+auto Stroke::isRevealed() const -> bool { return this->revealed; }
+
+void Stroke::setRevealed(bool revealed) { this->revealed = revealed; }
+
 void Stroke::setWidth(double width) {
     this->width = width;
     this->sizeCalculated = false;

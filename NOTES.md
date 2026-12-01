@@ -31,17 +31,25 @@ Done:
 Next:
 - Verify on GTK3 build in CI (no local build). Tune styling if needed.
 
-## Tape Mode (Draw Shape dropdown)
-Goal: "Tape Mode" checkbox inside the Draw Shape dropdown; when ON, Draw Rectangle makes an opaque filled vector rectangle.
-Files touched:
-- src/core/enums/Action.enum.h: added `TOGGLE_TAPE_MODE` (last, before ENUMERATOR_COUNT).
-- src/core/enums/generated/Action.NameMap.generated.h: `"toggle-tape-mode"` (regenerate via `cd src/core/enums && php generateConvert.php`; NEVER hand-edit out of order).
-- src/core/control/Control.h/.cpp: `tapeModeEnabled` bool (runtime-only, defaults false), `isTapeModeEnabled()`/`setTapeModeEnabled()` right after the PDF-capture pair.
-- src/core/control/actions/ActionProperties.h: `ActionProperties<Action::TOGGLE_TAPE_MODE>` (state bool, initial false, callback mirrors TOGGLE_PDF_REGION_CAPTURE).
-- src/core/gui/toolbarMenubar/DrawingTypeComboToolButton.cpp: in createItem(), after shape entries, `gtk_check_button_new_with_label(_("Tape Mode"))` bound to `win.toggle-tape-mode` (same pattern as ToolSelectCombocontrol::appendExtraEntries). Do NOT add to `entries`/Type enum; shape actions untouched.
-- src/core/control/tools/BaseShapeHandler.cpp: onButtonPressEvent sets `stroke->setFill(255)` only when tape ON and drawing type == DRAWING_TYPE_RECTANGLE.
-Why it works: Draw Rectangle -> PageView::onButtonPressEvent -> RectangleHandler (a BaseShapeHandler). Stroke is a normal vector element; setFill(255) = opaque, renders via StrokeView/ShapeToolView preview, persists in .xopp, is selectable/movable/deletable. Color = current tool color. Tape OFF or non-rectangle shapes unchanged.
-Gotchas: state is runtime-only (not saved) per spec; no raster. The generated name map order MUST match Action.enum.h order.
+## Tape Mode (Draw Shape dropdown) - cover/peek
+UX: A "Tape Mode" checkbox in the Draw Shape dropdown (default OFF, runtime only). When ON, Draw Rectangle draws a solid
+opaque rectangle in the CURRENT tool color. While dragging you only see the rectangle OUTLINE (so you can see the area
+being covered); on release it becomes a solid fill. With a Select tool, press-and-hold ~1000ms on a placed tape makes it
+FULLY INVISIBLE (peek at what it hides); releasing (or moving away) restores the solid tape. Tape is a normal vector
+Stroke: selectable/movable/deletable, saved in .xopp, no raster.
+Files/functions (all minimal edits on top of the existing tape commit):
+- src/core/enums/Action.enum.h: `TOGGLE_TAPE_MODE` (last, before ENUMERATOR_COUNT).
+- src/core/enums/generated/Action.NameMap.generated.h: `"toggle-tape-mode"` (regenerate: `cd src/core/enums && php generateConvert.php`; order MUST match the enum).
+- src/core/control/Control.h/.cpp: `tapeModeEnabled` (runtime-only, false), `isTapeModeEnabled()/setTapeModeEnabled()`.
+- src/core/control/actions/ActionProperties.h: `ActionProperties<Action::TOGGLE_TAPE_MODE>` (bool state, initial false, mirrors TOGGLE_PDF_REGION_CAPTURE).
+- src/core/gui/toolbarMenubar/DrawingTypeComboToolButton.cpp (createItem): appends `gtk_check_button_new_with_label(_("Tape Mode"))` bound to `win.toggle-tape-mode` (same pattern as ToolSelectCombocontrol::appendExtraEntries). Not added to `entries`/Type enum.
+- src/core/control/tools/BaseShapeHandler.cpp: press -> if tape+rectangle `stroke->setFill(-1)` (outline preview); release -> same condition `stroke->setFill(255)` before addElement/undo (solid, current color). Stroke color already set by InputHandler::createStroke.
+- src/core/model/Stroke.h/.cpp: transient `bool revealed` + `isRevealed()/setRevealed()`. NOT serialized, NOT copied by cloneStroke() (never saved/duplicated).
+- src/core/view/StrokeView.cpp (draw): early `return` when `s->isRevealed()` -> tape invisible while peeked.
+- src/core/gui/PageView.h/.cpp: peek logic. `findTapeAt(x,y)` = topmost PEN stroke with getFill()==255 whose bbox contains the point (bbox test is fine since tapes are axis-aligned rectangles). On press with `isSelectToolType` -> startTapePeek (records start, arms 1000ms `g_timeout_add`, member `tapePeekTimer` + `peekedTape`). Timeout -> setRevealed(true)+rerenderRect(bbox). Motion beyond ~4pt -> cancelTapePeek(true). Release/onSequenceCancelEvent -> cancelTapePeek(true) (restores). Helpers: startTapePeek/cancelTapePeek/setPeekedTapeRevealed/tapePeekTimeout.
+Why: Draw Rectangle -> PageView::onButtonPressEvent -> RectangleHandler(BaseShapeHandler). Preview = ShapeToolView drawing stroke->getFill(); peek hides via StrokeView; rerenderRect schedules a real re-render. Peek only lives during one press (release always clears), so no dangling pointer on delete/undo.
+Known limitation (accepted): with Select tools a long-press peek that ends in a release can also select the tape (tap still registered).
+Gotchas: tape state runtime-only; no raster; generated name map order matters; getSelectedLayer() is the hit-test layer (peek ignores other layers/tapes).
 
 ## GitHub Actions
 - build-linux-appimage.yml: dispatch + push master, reuses make-installer-linux.yml; ccache+apt cache; AppImage artifact.

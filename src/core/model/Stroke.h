@@ -199,6 +199,13 @@ public:
     ErasableStroke* getErasable() const;
     void setErasable(ErasableStroke* erasable);
 
+    /**
+     * @brief Transient "peek" state for tapes: when true the stroke is not painted, revealing what it covers.
+     * Runtime only: not serialized and never copied by clone(), so it can never end up in a saved file.
+     */
+    bool isRevealed() const;
+    void setRevealed(bool revealed);
+
     StrokeCapStyle getStrokeCapStyle() const;
     void setStrokeCapStyle(const StrokeCapStyle capStyle);
 
@@ -235,6 +242,9 @@ private:
      *   1: The shape is nearly fully transparent filled
      */
     int fill = -1;
+
+    /// Transient tape-peek state (see isRevealed()); not serialized, not cloned.
+    bool revealed = false;
 
     StrokeCapStyle capStyle = StrokeCapStyle::ROUND;
 };

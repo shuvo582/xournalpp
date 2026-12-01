@@ -2,6 +2,7 @@
 
 #include <algorithm>  // for max, find_if
 #include <cinttypes>  // for int64_t
+#include <cmath>      // for hypot
 #include <cstdint>    // for int64_t
 #include <cstdlib>    // for size_t
 #include <iomanip>    // for operator<<, quoted
@@ -107,6 +108,9 @@ using std::string;
 using xoj::util::Rectangle;
 
 namespace {
+/// Hold duration (ms) before a stationary press on a tape reveals what it covers.
+constexpr guint TAPE_PEEK_DELAY_MS = 1000;
+
 /**
  * @brief Small overlay drawing the persistent "Capture PDF Region" rectangle.
  */
@@ -385,6 +389,11 @@ auto XojPageView::onButtonPressEvent(const PositionInputData& pos) -> bool {
     double zoom = xournal->getZoom();
     x /= zoom;
     y /= zoom;
+
+    // Tape peek: with a selection tool, a stationary long-press on a placed tape reveals it until release.
+    if (isSelectToolType(h->getToolType())) {
+        this->startTapePeek(x, y);
+    }
 
     XournalppCursor* cursor = xournal->getCursor();
     cursor->setMouseDown(true);
@@ -690,6 +699,14 @@ auto XojPageView::onMotionNotifyEvent(const PositionInputData& pos) -> bool {
     double x = pos.x / zoom;
     double y = pos.y / zoom;
 
+    // Moving while a long-press peek is pending (or active) cancels it, as it is no longer a stationary press.
+    if (this->tapePeekTimer || this->peekedTape) {
+        constexpr double PEEK_MOVE_TOLERANCE = 4.0;  // page units
+        if (std::hypot(x - this->tapePeekStart.x, y - this->tapePeekStart.y) > PEEK_MOVE_TOLERANCE) {
+            this->cancelTapePeek(true);
+        }
+    }
+
     ToolHandler* h = xournal->getControl()->getToolHandler();
     auto* pdfToolbox = this->xournal->getControl()->getWindow()->getPdfToolbox();
 
@@ -727,6 +744,9 @@ void XojPageView::onSequenceCancelEvent(DeviceId deviceId) {
     }
     currentSequenceDeviceId.reset();
 
+    // A cancelled long-press peek must restore the tape.
+    this->cancelTapePeek(true);
+
     if (this->inputHandler) {
         this->inputHandler->onSequenceCancelEvent();
 
@@ -743,6 +763,72 @@ void XojPageView::onSequenceCancelEvent(DeviceId deviceId) {
     } else if (this->laserPointer) {
         this->laserPointer->onSequenceCancelEvent();
     }
+}
+
+auto XojPageView::findTapeAt(double x, double y) -> Stroke* {
+    // A tape is a rectangle fill drawn with the pen: an opaque-filled PEN stroke whose bounding box contains the point.
+    Layer* layer = this->page->getSelectedLayer();
+    if (!layer) {
+        return nullptr;
+    }
+    Stroke* found = nullptr;
+    for (auto& ep: layer->getElements()) {
+        if (ep->getType() != ELEMENT_STROKE) {
+            continue;
+        }
+        auto* s = dynamic_cast<Stroke*>(ep.get());
+        if (!s || s->getToolType() != StrokeTool::PEN || s->getFill() != 255) {
+            continue;
+        }
+        if (s->hasBoundingBoxContaining(x, y)) {
+            found = s;
+        }
+    }
+    return found;
+}
+
+void XojPageView::startTapePeek(double x, double y) {
+    this->cancelTapePeek(true);
+
+    Stroke* tape = this->findTapeAt(x, y);
+    if (!tape) {
+        return;
+    }
+    this->peekedTape = tape;
+    this->tapePeekStart = xoj::util::Point<double>{x, y};
+    this->tapePeekTimer = g_timeout_add(
+            TAPE_PEEK_DELAY_MS,
+            +[](gpointer data) -> gboolean {
+                auto* self = static_cast<XojPageView*>(data);
+                return XojPageView::tapePeekTimeout(self);
+            },
+            this);
+}
+
+void XojPageView::cancelTapePeek(bool restore) {
+    this->tapePeekTimer.cancel();
+    if (restore) {
+        this->setPeekedTapeRevealed(false);
+    }
+    this->peekedTape = nullptr;
+}
+
+void XojPageView::setPeekedTapeRevealed(bool revealed) {
+    if (!this->peekedTape) {
+        return;
+    }
+    if (this->peekedTape->isRevealed() == revealed) {
+        return;
+    }
+    this->peekedTape->setRevealed(revealed);
+    const auto& bb = this->peekedTape->getBoundingBox();
+    this->rerenderRect(bb.x, bb.y, bb.width, bb.height);
+}
+
+auto XojPageView::tapePeekTimeout(XojPageView* self) -> gboolean {
+    self->tapePeekTimer.consume();  // this source is firing now
+    self->setPeekedTapeRevealed(true);
+    return G_SOURCE_REMOVE;
 }
 
 void XojPageView::onTapEvent(const PositionInputData& pos) {
@@ -1165,6 +1251,9 @@ auto XojPageView::onButtonReleaseEvent(const PositionInputData& pos) -> bool {
         return false;
     }
     currentSequenceDeviceId.reset();
+
+    // Releasing ends any tape peek (restores the tape to solid) before the rest of the release handling.
+    this->cancelTapePeek(true);
 
     Control* control = xournal->getControl();
 

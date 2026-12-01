@@ -106,6 +106,12 @@ void BaseShapeHandler::onButtonReleaseEvent(const PositionInputData& pos, double
 
     stroke->setPointVector(this->shape, &lastSnappingRange);
 
+    // Tape Mode: on release the rectangle becomes a solid, opaque fill in the current tool color.
+    if (this->control->isTapeModeEnabled() &&
+        this->control->getToolHandler()->getDrawingType() == DRAWING_TYPE_RECTANGLE) {
+        stroke->setFill(255);
+    }
+
     Range repaintRange = lastSnappingRange;
     repaintRange.addPadding(0.5 * this->stroke->getWidth());
     this->viewPool->dispatchAndClear(xoj::view::ShapeToolView::FINALIZATION_REQUEST, repaintRange);
@@ -132,10 +138,11 @@ void BaseShapeHandler::onButtonPressEvent(const PositionInputData& pos, double z
 
     this->stroke = createStroke(this->control);
 
-    // Tape Mode: fill the rectangle opaquely with the current tool color (a normal vector Stroke, still editable).
+    // Tape Mode: while drawing, show only the outline (no fill) so the covered area stays visible.
+    // The fill is made opaque on release (see onButtonReleaseEvent).
     if (this->control->isTapeModeEnabled() &&
         this->control->getToolHandler()->getDrawingType() == DRAWING_TYPE_RECTANGLE) {
-        this->stroke->setFill(255);
+        this->stroke->setFill(-1);
     }
 }
 

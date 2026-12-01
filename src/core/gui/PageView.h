@@ -50,6 +50,7 @@ class XournalView;
 class Element;
 class PositionInputData;
 class Range;
+class Stroke;
 class TexImage;
 class XojPdfRectangle;
 class XojPdfPage;
@@ -381,4 +382,20 @@ private:
      */
     std::optional<xoj::util::Rectangle<double>> captureRegion;
     xoj::view::OverlayView* captureRegionView = nullptr;
+
+    /**
+     * Tape peek: a stationary long-press on a placed tape reveals (hides) it until release. Runtime only.
+     */
+    void startTapePeek(double x, double y);
+    void cancelTapePeek(bool restore);
+    void setPeekedTapeRevealed(bool revealed);
+    Stroke* findTapeAt(double x, double y);
+    static gboolean tapePeekTimeout(XojPageView* self);
+
+    /// The tape currently being revealed by a long-press (nullptr if none).
+    Stroke* peekedTape = nullptr;
+    /// Page coordinates of the press that started the peek, to cancel it on movement.
+    xoj::util::Point<double> tapePeekStart{};
+    /// Pending 1000 ms long-press timer for tape peek.
+    xoj::util::GSourceURef tapePeekTimer;
 };
