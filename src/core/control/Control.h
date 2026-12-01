@@ -327,6 +327,10 @@ public:
     bool isPdfRegionCaptureEnabled() const { return pdfRegionCaptureEnabled; }
     void setPdfRegionCaptureEnabled(bool enabled);
 
+    /// Whether the "Tape Mode" toggle is on (runtime only, not persisted; default off)
+    bool isTapeModeEnabled() const { return tapeModeEnabled; }
+    void setTapeModeEnabled(bool enabled);
+
     /**
      * Show floating toolbox at specified coordinates
      * @param x x coordinate relative to main window
@@ -485,6 +489,9 @@ private:
 
     /// Runtime-only "Capture PDF Region" toggle (default off, not saved)
     bool pdfRegionCaptureEnabled = false;
+
+    /// Runtime-only "Tape Mode" toggle (default off, not saved)
+    bool tapeModeEnabled = false;
 
     Settings* settings = nullptr;
     std::unique_ptr<Palette> palette;

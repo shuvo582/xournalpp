@@ -6,6 +6,8 @@
 #include <gdk/gdkkeysyms.h>  // for GDK_KEY_Alt_L, GDK_K...
 
 #include "control/Control.h"                       // for Control
+#include "control/ToolEnums.h"                     // for DRAWING_TYPE_RECTANGLE
+#include "control/ToolHandler.h"                   // for ToolHandler
 #include "control/layer/LayerController.h"         // for LayerController
 #include "control/settings/Settings.h"             // for Settings
 #include "control/tools/InputHandler.h"            // for InputHandler
@@ -129,6 +131,12 @@ void BaseShapeHandler::onButtonPressEvent(const PositionInputData& pos, double z
     this->currPoint = this->startPoint;
 
     this->stroke = createStroke(this->control);
+
+    // Tape Mode: fill the rectangle opaquely with the current tool color (a normal vector Stroke, still editable).
+    if (this->control->isTapeModeEnabled() &&
+        this->control->getToolHandler()->getDrawingType() == DRAWING_TYPE_RECTANGLE) {
+        this->stroke->setFill(255);
+    }
 }
 
 void BaseShapeHandler::onButtonDoublePressEvent(const PositionInputData&, double) {

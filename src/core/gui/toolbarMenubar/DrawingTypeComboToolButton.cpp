@@ -93,6 +93,14 @@ auto DrawingTypeComboToolButton::createItem(bool horizontal) -> xoj::util::Widge
             gtk_box_append(box, createPopoverEntry(t));
         }
 
+        // "Tape Mode" toggle: makes the Draw Rectangle tool fill the shape opaquely. Same pattern as the
+        // "Capture PDF Region" check in ToolSelectCombocontrol (a boolean-stateful action stays in sync).
+        GtkWidget* tapeModeCheck = gtk_check_button_new_with_label(_("Tape Mode"));
+        gtk_widget_set_can_focus(tapeModeCheck, false);
+        gtk_actionable_set_action_name(GTK_ACTIONABLE(tapeModeCheck),
+                                       (std::string("win.") + Action_toString(Action::TOGGLE_TAPE_MODE)).c_str());
+        gtk_box_append(box, tapeModeCheck);
+
         gtk_widget_show_all(GTK_WIDGET(box));
     }
 

@@ -31,5 +31,17 @@ Done:
 Next:
 - Verify on GTK3 build in CI (no local build). Tune styling if needed.
 
+## Tape Mode (Draw Shape dropdown)
+Goal: "Tape Mode" checkbox inside the Draw Shape dropdown; when ON, Draw Rectangle makes an opaque filled vector rectangle.
+Files touched:
+- src/core/enums/Action.enum.h: added `TOGGLE_TAPE_MODE` (last, before ENUMERATOR_COUNT).
+- src/core/enums/generated/Action.NameMap.generated.h: `"toggle-tape-mode"` (regenerate via `cd src/core/enums && php generateConvert.php`; NEVER hand-edit out of order).
+- src/core/control/Control.h/.cpp: `tapeModeEnabled` bool (runtime-only, defaults false), `isTapeModeEnabled()`/`setTapeModeEnabled()` right after the PDF-capture pair.
+- src/core/control/actions/ActionProperties.h: `ActionProperties<Action::TOGGLE_TAPE_MODE>` (state bool, initial false, callback mirrors TOGGLE_PDF_REGION_CAPTURE).
+- src/core/gui/toolbarMenubar/DrawingTypeComboToolButton.cpp: in createItem(), after shape entries, `gtk_check_button_new_with_label(_("Tape Mode"))` bound to `win.toggle-tape-mode` (same pattern as ToolSelectCombocontrol::appendExtraEntries). Do NOT add to `entries`/Type enum; shape actions untouched.
+- src/core/control/tools/BaseShapeHandler.cpp: onButtonPressEvent sets `stroke->setFill(255)` only when tape ON and drawing type == DRAWING_TYPE_RECTANGLE.
+Why it works: Draw Rectangle -> PageView::onButtonPressEvent -> RectangleHandler (a BaseShapeHandler). Stroke is a normal vector element; setFill(255) = opaque, renders via StrokeView/ShapeToolView preview, persists in .xopp, is selectable/movable/deletable. Color = current tool color. Tape OFF or non-rectangle shapes unchanged.
+Gotchas: state is runtime-only (not saved) per spec; no raster. The generated name map order MUST match Action.enum.h order.
+
 ## GitHub Actions
 - build-linux-appimage.yml: dispatch + push master, reuses make-installer-linux.yml; ccache+apt cache; AppImage artifact.

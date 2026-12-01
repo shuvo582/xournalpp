@@ -1199,6 +1199,8 @@ void Control::setPdfRegionCaptureEnabled(bool enabled) {
     }
 }
 
+void Control::setTapeModeEnabled(bool enabled) { this->tapeModeEnabled = enabled; }
+
 void Control::toolChanged() {
     ToolType type = toolHandler->getToolType();
 
