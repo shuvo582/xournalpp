@@ -340,4 +340,11 @@ private:
      * Pending deferred "show selection popup" idle source, if any
      */
     xoj::util::GSourceURef selectionPopupShow;
+
+    /**
+     * "Add to new page" ordering: the last page this action created and its source page. Used to insert repeated
+     * clips right after the previous one (ascending order). Weak refs so a removed page falls back to the source.
+     */
+    std::weak_ptr<XojPage> lastNewPage;
+    std::weak_ptr<XojPage> lastNewPageSource;
 };

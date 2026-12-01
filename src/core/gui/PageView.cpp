@@ -753,6 +753,20 @@ void XojPageView::addSelectionToNewPage() {
             if (sourceNo == npos) {
                 sourceNo = control->getCurrentPageNo();
             }
+
+            // Ascending clip order: if the last page this action created (from this same source) is still in the
+            // document and located after the source page, insert the new one right after it. Otherwise insert right
+            // after the source. Positions are always recomputed from the document, never from stored numbers.
+            size_t insertPos = sourceNo + 1;
+            PageRef lastCreated = this->lastNewPage.lock();
+            PageRef lastSource = this->lastNewPageSource.lock();
+            if (lastCreated && lastSource == source) {
+                const size_t lastIdx = doc->indexOf(lastCreated);
+                if (lastIdx != npos && lastIdx > sourceNo) {
+                    insertPos = lastIdx + 1;
+                }
+            }
+
             // Insert a new page (same size) right after the source page (shifting the following pages right). Its
             // background follows the toolbar's New Page selection; this feature never copies a PDF background.
             // Cloning into it before inserting lets the page insertion's undo action cover both.
@@ -777,7 +791,12 @@ void XojPageView::addSelectionToNewPage() {
                         control->getSettings()->getPageTemplateSettings().getBackgroundColor());
             }
             selection->duplicateSelectionOnPage(newPage, newPage->getSelectedLayer());
-            control->insertPage(newPage, sourceNo + 1);
+            // Do not scroll to / select the new page: keep the view (scroll and active selection/tool) on the source.
+            control->insertPage(newPage, insertPos, /*shouldScrollToPage=*/false);
+            control->firePageSelected(source);
+
+            this->lastNewPage = newPage;
+            this->lastNewPageSource = source;
         }
     }
     hideSelectionPopup();

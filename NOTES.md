@@ -17,7 +17,7 @@ Key functions:
 - XojPageView::showSelectionPopupBelowSelection (PageView.cpp): deferred show anchored to selection->getBoundingBoxInView() minus scroll pos, after move/resize.
 - SelectionPopup item callback: runs (target->*action)() then hides; ✕ hides.
 - XojPageView::addSelectionToCurrentPage: 20/zoom offset, EditSelection::duplicateSelection.
-- XojPageView::addSelectionToNewPage (PageView.cpp): new XojPage same size; background from toolbar New Page selection (getPageTypeForNewPages): nullopt=copy current (PDF source→Plain/white), PDF/Image selection→Plain/white, else selected type + template color; duplicateSelectionOnPage (centered), Control::insertPage(sourcePage+1) → shifts following pages; page InsertDeletePageUndoAction covers page+elements.
+- XojPageView::addSelectionToNewPage (PageView.cpp): new XojPage same size; background from toolbar New Page selection (getPageTypeForNewPages): nullopt=copy current (PDF source→Plain/white), PDF/Image selection→Plain/white, else selected type + template color; duplicateSelectionOnPage (centered), Control::insertPage(insertPos, shouldScrollToPage=false) + firePageSelected(source) keeps view on source; ascending clips via weak lastNewPage/lastNewPageSource (insert after last if still after source, else source+1); page InsertDeletePageUndoAction covers page+elements.
 
 Done:
 - Panel stays open until a button/✕ click, Esc, or selection cleared/changed; not on focus/release.
@@ -27,6 +27,7 @@ Done:
 - Popup re-shows after move/resize (below selection, flipping/clamped); hidden during drag; uses selection's current position.
 - "Add to new page" centers clones on the new page (20pt top/left margin if larger than page on an axis).
 - "Add to new page" background follows the toolbar New Page dropdown; never copies a PDF background (PDF/Image selections and PDF "copy current" fall back to Plain/white).
+- "Add to new page" keeps the view on the source page (no scroll/select of the new page) and lands repeated clips in ascending click order (weak refs, doc-recomputed). One undo step per clip.
 
 Next:
 - Verify on GTK build in CI (no local build). Tune panel styling if needed.
