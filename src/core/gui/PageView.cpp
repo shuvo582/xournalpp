@@ -20,6 +20,7 @@
 #include "control/AudioController.h"                // for AudioController
 #include "control/Control.h"                        // for Control
 #include "control/LatexController.h"                // for LatexController
+#include "control/PageBackgroundChangeController.h" // for PageBackgroundChangeController
 #include "control/ScrollHandler.h"                  // for ScrollHandler
 #include "control/SearchControl.h"                  // for SearchControl
 #include "control/Tool.h"                           // for Tool
@@ -711,6 +712,28 @@ void XojPageView::addSelectionToCurrentPage() {
     if (EditSelection* selection = this->xournal->getSelection()) {
         const double offset = 20.0 / this->xournal->getZoom();
         selection->duplicateSelection(offset, offset);
+    }
+    hideSelectionPopup();
+}
+
+void XojPageView::addSelectionToNewPage() {
+    Control* control = this->xournal->getControl();
+    EditSelection* selection = this->xournal->getSelection();
+    if (control && selection) {
+        PageRef source = this->getPage();
+        if (source) {
+            Document* doc = control->getDocument();
+            size_t sourceNo = doc->indexOf(source);
+            if (sourceNo == npos) {
+                sourceNo = control->getCurrentPageNo();
+            }
+            // Insert a new page with the same size and background right after the source page (shifting the following
+            // pages right). Cloning into it before inserting lets the page insertion's undo action cover both.
+            auto newPage = std::make_shared<XojPage>(source->getWidth(), source->getHeight());
+            PageBackgroundChangeController::copyBackgroundFromOtherPage(newPage, source);
+            selection->duplicateSelectionOnPage(newPage, newPage->getSelectedLayer());
+            control->insertPage(newPage, sourceNo + 1);
+        }
     }
     hideSelectionPopup();
 }

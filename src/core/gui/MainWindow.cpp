@@ -85,6 +85,7 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
             this, overlay,
             std::vector<std::tuple<const char*, const char*, SelectionPopup::Action>>{
                     {"edit-copy", N_("Add to current page"), &XojPageView::addSelectionToCurrentPage},
+                    {"xopp-page-add", N_("Add to new page"), &XojPageView::addSelectionToNewPage},
             });
 
     for (size_t i = 0; i < TOOLBAR_DEFINITIONS_LEN; i++) {

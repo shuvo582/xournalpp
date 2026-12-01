@@ -795,6 +795,28 @@ void EditSelection::duplicateSelection(double dx, double dy) {
     undo->addUndoAction(std::make_unique<InsertsUndoAction>(page, layer, std::move(inserted)));
 }
 
+void EditSelection::duplicateSelectionOnPage(const PageRef& page, Layer* layer) {
+    // Account for any pending translation of the selection (e.g. keyboard moves)
+    const auto currentBounds = this->getRect();
+    const auto originalBounds = this->getOriginalBounds();
+    const double dx = currentBounds.x - originalBounds.x;
+    const double dy = currentBounds.y - originalBounds.y;
+
+    Document* doc = this->view->getXournal()->getControl()->getDocument();
+
+    Range range;
+    doc->lock();
+    for (const auto& [e, index]: getInsertionOrder()) {
+        ElementPtr clone = e->clone();
+        clone->move(dx, dy);
+        range = range.unite(Range(clone->getBoundingBox()));
+        layer->addElement(std::move(clone));
+    }
+    doc->unlock();
+
+    page->fireRangeChanged(range);
+}
+
 /**
  * If the selection should moved (or rescaled)
  */

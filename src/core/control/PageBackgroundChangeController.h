@@ -56,6 +56,10 @@ public:
     void applyPageSizeToAllPages(const PaperSize& paperSize);
     void changePdfPagesBackground(const fs::path& filepath, bool attachPdf);
     void insertNewPage(size_t position, bool automatedInsertion = false);
+    /**
+     * Copy the background (type, size, image/pdf) from source to target
+     */
+    static void copyBackgroundFromOtherPage(PageRef target, PageRef source);
 
     // DocumentListener
 public:
@@ -67,11 +71,6 @@ public:
     void pageSelected(size_t page) override;
 
 private:
-    /**
-     * Copy the background from source to target
-     */
-    static void copyBackgroundFromOtherPage(PageRef target, PageRef source);
-
     /// Asks the user to choose a pdf page, and calls callback
     void askForPdfBackground(std::function<void(size_t)> callback);
 

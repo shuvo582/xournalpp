@@ -289,6 +289,12 @@ public:
      */
     void duplicateSelection(double dx, double dy);
 
+    /**
+     * Clone the selected elements (accounting for any pending translation) into the given page's layer at the same
+     * coordinates. No undo action is added: the caller is responsible for the insertion's undo.
+     */
+    void duplicateSelectionOnPage(const PageRef& page, Layer* layer);
+
 public:
     XojPageView* getView();
 
