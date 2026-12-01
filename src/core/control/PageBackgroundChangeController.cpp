@@ -166,6 +166,9 @@ void PageBackgroundChangeController::changeCurrentPageSize(const PaperSize& page
 void PageBackgroundChangeController::setPageTypeForNewPages(const std::optional<PageType>& pt) {
     this->pageTypeForNewPages = pt;
 }
+auto PageBackgroundChangeController::getPageTypeForNewPages() const -> const std::optional<PageType>& {
+    return this->pageTypeForNewPages;
+}
 void PageBackgroundChangeController::setPaperSizeForNewPages(const std::optional<PaperSize>& ps) {
     this->paperSizeForNewPages = ps;
 }

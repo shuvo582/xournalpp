@@ -57,6 +57,10 @@ public:
     void changePdfPagesBackground(const fs::path& filepath, bool attachPdf);
     void insertNewPage(size_t position, bool automatedInsertion = false);
     /**
+     * @return The page type currently selected for new pages. std::nullopt means "copy the current page's background".
+     */
+    const std::optional<PageType>& getPageTypeForNewPages() const;
+    /**
      * Copy the background (type, size, image/pdf) from source to target
      */
     static void copyBackgroundFromOtherPage(PageRef target, PageRef source);

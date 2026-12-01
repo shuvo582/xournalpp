@@ -28,6 +28,7 @@
 #include "control/ToolHandler.h"                    // for ToolHandler
 #include "control/jobs/XournalScheduler.h"          // for XournalScheduler
 #include "control/layer/LayerController.h"          // for LayerControl
+#include "control/settings/PageTemplateSettings.h"  // for PageTemplateSettings
 #include "control/settings/Settings.h"              // for Settings
 #include "control/tools/ArrowHandler.h"             // for ArrowHandler
 #include "control/tools/CoordinateSystemHandler.h"  // for CoordinateSystemH...
@@ -752,10 +753,29 @@ void XojPageView::addSelectionToNewPage() {
             if (sourceNo == npos) {
                 sourceNo = control->getCurrentPageNo();
             }
-            // Insert a new page with the same size and background right after the source page (shifting the following
-            // pages right). Cloning into it before inserting lets the page insertion's undo action cover both.
+            // Insert a new page (same size) right after the source page (shifting the following pages right). Its
+            // background follows the toolbar's New Page selection; this feature never copies a PDF background.
+            // Cloning into it before inserting lets the page insertion's undo action cover both.
             auto newPage = std::make_shared<XojPage>(source->getWidth(), source->getHeight());
-            PageBackgroundChangeController::copyBackgroundFromOtherPage(newPage, source);
+            const auto& selected = control->getPageBackgroundChangeController()->getPageTypeForNewPages();
+            if (!selected) {
+                // "Copy current background": copy as usual, but for a PDF source use a blank page instead
+                if (source->getBackgroundType().isPdfPage()) {
+                    newPage->setBackgroundType(PageType(PageTypeFormat::Plain));
+                    newPage->setBackgroundColor(Colors::white);
+                } else {
+                    PageBackgroundChangeController::copyBackgroundFromOtherPage(newPage, source);
+                }
+            } else if (selected->isPdfPage() || selected->isImagePage()) {
+                // The selected type would give a PDF/image background: use a blank page instead
+                newPage->setBackgroundType(PageType(PageTypeFormat::Plain));
+                newPage->setBackgroundColor(Colors::white);
+            } else {
+                // Use the highlighted page type with the template background color
+                newPage->setBackgroundType(selected.value());
+                newPage->setBackgroundColor(
+                        control->getSettings()->getPageTemplateSettings().getBackgroundColor());
+            }
             selection->duplicateSelectionOnPage(newPage, newPage->getSelectedLayer());
             control->insertPage(newPage, sourceNo + 1);
         }

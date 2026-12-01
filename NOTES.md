@@ -8,7 +8,7 @@ Files touched:
 - src/core/gui/PageView.h/.cpp: showSelectionPopup defers via g_idle (past the release-time reselect); hideSelectionPopup; Esc; friend SelectionPopup.
 - src/core/gui/XournalView.cpp: clearSelection() hides the panel.
 - src/core/control/tools/EditSelection.h/.cpp: duplicateSelection(dx,dy) (clone+move+one InsertsUndoAction); duplicateSelectionOnPage(page,layer) (clone centered on new page, no undo — caller owns it); mouseDown hides panel, mouseUp (non-NONE type) re-shows below selection.
-- src/core/control/PageBackgroundChangeController.h: copyBackgroundFromOtherPage now public (reused by new page).
+- src/core/control/PageBackgroundChangeController.h/.cpp: copyBackgroundFromOtherPage now public (reused by new page); getPageTypeForNewPages() getter added (toolbar New Page selection).
 - ui/xournalpp.css: #selectionPopup dark panel, .selection-popup-close (round ✕), .selection-popup-button styles.
 
 Key functions:
@@ -17,7 +17,7 @@ Key functions:
 - XojPageView::showSelectionPopupBelowSelection (PageView.cpp): deferred show anchored to selection->getBoundingBoxInView() minus scroll pos, after move/resize.
 - SelectionPopup item callback: runs (target->*action)() then hides; ✕ hides.
 - XojPageView::addSelectionToCurrentPage: 20/zoom offset, EditSelection::duplicateSelection.
-- XojPageView::addSelectionToNewPage (PageView.cpp): new XojPage same size, copyBackgroundFromOtherPage, duplicateSelectionOnPage (offset 0), Control::insertPage(sourcePage+1) → shifts following pages, scrolls/selects it; page InsertDeletePageUndoAction covers page+elements.
+- XojPageView::addSelectionToNewPage (PageView.cpp): new XojPage same size; background from toolbar New Page selection (getPageTypeForNewPages): nullopt=copy current (PDF source→Plain/white), PDF/Image selection→Plain/white, else selected type + template color; duplicateSelectionOnPage (centered), Control::insertPage(sourcePage+1) → shifts following pages; page InsertDeletePageUndoAction covers page+elements.
 
 Done:
 - Panel stays open until a button/✕ click, Esc, or selection cleared/changed; not on focus/release.
@@ -26,6 +26,7 @@ Done:
 - "Add to new page" row added (xopp-page-add theme icon): new page after current, one undo.
 - Popup re-shows after move/resize (below selection, flipping/clamped); hidden during drag; uses selection's current position.
 - "Add to new page" centers clones on the new page (20pt top/left margin if larger than page on an axis).
+- "Add to new page" background follows the toolbar New Page dropdown; never copies a PDF background (PDF/Image selections and PDF "copy current" fall back to Plain/white).
 
 Next:
 - Verify on GTK build in CI (no local build). Tune panel styling if needed.
