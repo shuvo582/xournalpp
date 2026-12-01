@@ -699,6 +699,31 @@ void XojPageView::showSelectionPopup(const PositionInputData& pos) {
             data, xoj::util::destroy_cb<ShowData>);
 }
 
+void XojPageView::showSelectionPopupBelowSelection() {
+    // Defer until after the release handling (which re-sets the selection and would hide a panel shown now). The
+    // main-window panel is non-grabbing and persistent.
+    this->selectionPopupShow = g_idle_add_full(
+            G_PRIORITY_DEFAULT_IDLE,
+            [](gpointer d) -> gboolean {
+                auto* view = static_cast<XojPageView*>(d);
+                view->selectionPopupShow.consume();  // the source is being removed now
+                XournalView* xournal = view->getXournal();
+                EditSelection* selection = xournal->getSelection();
+                Control* control = xournal->getControl();
+                if (selection && selection->getView() == view && control && control->getWindow()) {
+                    if (SelectionPopup* popup = control->getWindow()->getSelectionPopup(); popup) {
+                        const auto sel = selection->getBoundingBoxInView();
+                        const auto scroll = xournal->getScrollHandling()->getPosition();
+                        GdkRectangle rect{floor_cast<int>(sel.x - scroll.x), floor_cast<int>(sel.y - scroll.y),
+                                          ceil_cast<int>(sel.width), ceil_cast<int>(sel.height)};
+                        popup->showBelowRect(view, rect);
+                    }
+                }
+                return G_SOURCE_REMOVE;
+            },
+            this, nullptr);
+}
+
 void XojPageView::hideSelectionPopup() {
     this->selectionPopupShow.cancel();
     if (Control* control = this->getXournal()->getControl(); control && control->getWindow()) {

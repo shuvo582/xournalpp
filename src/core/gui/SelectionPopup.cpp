@@ -90,6 +90,18 @@ SelectionPopup::~SelectionPopup() {
 void SelectionPopup::show(XojPageView* target, int x, int y) {
     this->target = target;
     this->position = xoj::util::Point<int>{x, y};
+    this->belowRect = false;
+
+    // Hide first so the overlay re-queries get-child-position and moves the panel to the new anchor.
+    gtk_widget_hide(this->widget.get());
+    gtk_widget_show_all(this->widget.get());
+    gtk_widget_queue_resize(GTK_WIDGET(this->overlay));
+}
+
+void SelectionPopup::showBelowRect(XojPageView* target, GdkRectangle rect) {
+    this->target = target;
+    this->belowRect = true;
+    this->anchorRect = rect;
 
     // Hide first so the overlay re-queries get-child-position and moves the panel to the new anchor.
     gtk_widget_hide(this->widget.get());
@@ -103,6 +115,7 @@ void SelectionPopup::hide() {
     }
     gtk_widget_hide(this->widget.get());
     this->target = nullptr;
+    this->belowRect = false;
 }
 
 void SelectionPopup::hideIfTarget(const XojPageView* view) {
@@ -131,8 +144,24 @@ auto SelectionPopup::getOverlayPosition(GtkOverlay* overlay, GtkWidget* widget, 
     }
 
     constexpr int gap = 8;
-    int x = self->position.x + gap;
-    int y = self->position.y + gap;
+    int x;
+    int y;
+
+    if (self->belowRect) {
+        // Anchor below the selection, horizontally centered; flip above if there is no room below.
+        const GdkRectangle& r = self->anchorRect;
+        x = r.x + r.width / 2 - alloc->width / 2;
+        y = r.y + r.height + gap;
+        if (scrolledWindow) {
+            const int swHeight = gtk_widget_get_allocated_height(scrolledWindow);
+            if (y + alloc->height + gap > swHeight) {
+                y = r.y - gap - alloc->height;
+            }
+        }
+    } else {
+        x = self->position.x + gap;
+        y = self->position.y + gap;
+    }
 
     if (scrolledWindow) {
         const int swWidth = gtk_widget_get_allocated_width(scrolledWindow);

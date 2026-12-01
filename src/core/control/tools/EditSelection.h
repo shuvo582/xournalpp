@@ -290,8 +290,9 @@ public:
     void duplicateSelection(double dx, double dy);
 
     /**
-     * Clone the selected elements (accounting for any pending translation) into the given page's layer at the same
-     * coordinates. No undo action is added: the caller is responsible for the insertion's undo.
+     * Clone the selected elements (accounting for any pending translation) into the given page's layer, centered on
+     * the page on both axes (top/left aligned to a 20pt margin if the selection is larger than the page on an axis).
+     * No undo action is added: the caller is responsible for the insertion's undo.
      */
     void duplicateSelectionOnPage(const PageRef& page, Layer* layer);
 

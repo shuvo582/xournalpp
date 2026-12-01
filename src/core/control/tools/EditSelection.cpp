@@ -498,6 +498,7 @@ void EditSelection::mouseUp() {
         return;
     }
 
+    const CursorSelectionType selectionType = this->mouseDownType;
 
     PageRef page = this->view->getPage();
     Layer* layer = page->getSelectedLayer();
@@ -517,10 +518,20 @@ void EditSelection::mouseUp() {
     if (wasEdgePanning) {
         this->ensureWithinVisibleArea();
     }
+
+    // Re-show the panel after a move/resize (the release handling re-sets the selection and hides it in between).
+    if (this->view && selectionType != CURSOR_SELECTION_NONE) {
+        this->view->showSelectionPopupBelowSelection();
+    }
 }
 
 void EditSelection::mouseDown(CursorSelectionType type, double x, double y) {
     double zoom = this->view->getXournal()->getZoom();
+
+    // Keep the panel hidden while dragging.
+    if (this->view) {
+        this->view->hideSelectionPopup();
+    }
 
     this->mouseDownType = type;
 
@@ -799,8 +810,28 @@ void EditSelection::duplicateSelectionOnPage(const PageRef& page, Layer* layer) 
     // Account for any pending translation of the selection (e.g. keyboard moves)
     const auto currentBounds = this->getRect();
     const auto originalBounds = this->getOriginalBounds();
-    const double dx = currentBounds.x - originalBounds.x;
-    const double dy = currentBounds.y - originalBounds.y;
+    const double pendingDx = currentBounds.x - originalBounds.x;
+    const double pendingDy = currentBounds.y - originalBounds.y;
+
+    // Center the (tight) selection on the new page on both axes. If the selection is larger than the page on an
+    // axis, align its top/left edge to a 20pt margin instead.
+    const auto bounds = this->getSnappedBounds();
+    constexpr double margin = 20.0;
+    const double pageW = page->getWidth();
+    const double pageH = page->getHeight();
+
+    double dx = pendingDx;
+    double dy = pendingDy;
+    if (bounds.width > pageW) {
+        dx += margin - bounds.x;
+    } else {
+        dx += pageW / 2.0 - (bounds.x + bounds.width / 2.0);
+    }
+    if (bounds.height > pageH) {
+        dy += margin - bounds.y;
+    } else {
+        dy += pageH / 2.0 - (bounds.y + bounds.height / 2.0);
+    }
 
     Document* doc = this->view->getXournal()->getControl()->getDocument();
 

@@ -48,6 +48,12 @@ public:
     /// Show the panel anchored at the provided point (widget-coordinates) for the given target page view.
     void show(XojPageView* target, int x, int y);
 
+    /**
+     * Show the panel just below the given rectangle (scrolled-window coordinates), horizontally centered on it,
+     * flipping above when there is no room below, clamped to the visible area.
+     */
+    void showBelowRect(XojPageView* target, GdkRectangle rect);
+
     /// Hide the panel (the current selection is left untouched).
     void hide();
 
@@ -67,6 +73,8 @@ private:
 
     XojPageView* target = nullptr;
     xoj::util::Point<int> position{};
+    bool belowRect = false;
+    GdkRectangle anchorRect{};
 
     std::vector<std::pair<GObject*, gulong>> signals;
 };

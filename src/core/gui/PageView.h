@@ -235,6 +235,11 @@ private:
     void showSelectionPopup(const PositionInputData& pos);
 
     /**
+     * Deferred show of the selection popup, anchored just below the current selection (used after a move/resize)
+     */
+    void showSelectionPopupBelowSelection();
+
+    /**
      * Hides the selection popup, if any
      */
     void hideSelectionPopup();
@@ -324,6 +329,7 @@ private:
     friend class XournalView;
     friend class MainWindow;
     friend class SelectionPopup;
+    friend class EditSelection;
 
     /**
      * The Link Editor
