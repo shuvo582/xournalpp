@@ -130,6 +130,93 @@ private:
     xoj::util::Rectangle<double> rect;
     Color color;
 };
+
+/**
+ * @brief Content of a captured region: elements in region-local coordinates (origin at the region's top-left corner).
+ * The PDF region is rendered first as one Image element (behind), followed by the in-region vectors on top.
+ */
+struct CaptureContents {
+    std::vector<ElementPtr> elements;
+};
+
+/**
+ * Build the contents of a captured region, shared by "Add to new page" and "Add to library".
+ * @return std::nullopt on a zero-size box, a PDF render failure, or when there is nothing to copy.
+ */
+static auto buildCaptureContents(Control* control, const PageRef& source, const xoj::util::Rectangle<double>& region,
+                                 EditSelection* selection) -> std::optional<CaptureContents> {
+    if (region.width <= 0 || region.height <= 0) {
+        return std::nullopt;
+    }
+    const bool isPdf = source->getBackgroundType().isPdfPage();
+    if (!isPdf && !selection) {
+        return std::nullopt;
+    }
+
+    CaptureContents out;
+
+    if (isPdf) {
+        constexpr double renderDpi = 150.0;
+        const double scale = renderDpi / 72.0;  // page units (pt) -> pixels
+        const int pxW = std::max(1, round_cast<int>(region.width * scale));
+        const int pxH = std::max(1, round_cast<int>(region.height * scale));
+
+        Document* doc = control->getDocument();
+        XojPdfPageSPtr pdfPage = source->getPdfPageNr() != npos ? doc->getPdfPage(source->getPdfPageNr()) : nullptr;
+        if (!pdfPage) {
+            return std::nullopt;
+        }
+
+        xoj::util::CairoSurfaceSPtr surface(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pxW, pxH),
+                                            xoj::util::adopt);
+        cairo_t* cr = cairo_create(surface.get());
+        cairo_set_source_rgb(cr, 1., 1., 1.);
+        cairo_paint(cr);
+        cairo_scale(cr, scale, scale);
+        cairo_translate(cr, -region.x, -region.y);
+        pdfPage->render(cr);
+        cairo_destroy(cr);
+
+        const cairo_write_func_t writeFunc = [](void* bufferPtr, const unsigned char* data,
+                                                unsigned int length) -> cairo_status_t {
+            reinterpret_cast<std::string*>(bufferPtr)->append(reinterpret_cast<const char*>(data), length);
+            return CAIRO_STATUS_SUCCESS;
+        };
+        std::string png;
+        cairo_surface_write_to_png_stream(surface.get(), writeFunc, &png);
+
+        auto image = std::make_unique<Image>();
+        image->setImage(std::move(png));
+        if (image->renderBuffer().has_value()) {
+            // Render failure: do nothing.
+            return std::nullopt;
+        }
+        // Region-local: the image occupies [0, region.width] x [0, region.height].
+        image->setTransformation(xoj::util::Matrix::SCALING(1.0 / scale, 1.0 / scale));
+        out.elements.push_back(std::move(image));
+    }
+
+    if (selection) {
+        // Account for any pending translation, then shift to region-local coordinates.
+        const auto currentBounds = selection->getRect();
+        const auto originalBounds = selection->getOriginalBounds();
+        const double dx = currentBounds.x - originalBounds.x - region.x;
+        const double dy = currentBounds.y - originalBounds.y - region.y;
+        for (const auto& position: selection->getInsertionOrder()) {
+            if (!position.e) {
+                continue;
+            }
+            ElementPtr clone = position.e->clone();
+            clone->move(dx, dy);
+            out.elements.push_back(std::move(clone));
+        }
+    }
+
+    if (out.elements.empty()) {
+        return std::nullopt;
+    }
+    return std::move(out);
+}
 };  // namespace
 
 XojPageView::XojPageView(XournalView* xournal, const PageRef& page):
@@ -278,6 +365,12 @@ auto XojPageView::onButtonPressEvent(const PositionInputData& pos) -> bool {
 
     if (!this->selected) {
         control->firePageSelected(this->page);
+    }
+
+    // Any new press on the page replaces/dismisses a previous capture box (a new drag recreates one on release).
+    if (this->captureRegion) {
+        this->clearCaptureRegion();
+        this->hideSelectionPopup();
     }
 
     ToolHandler* h = control->getToolHandler();
@@ -778,7 +871,16 @@ void XojPageView::addSelectionToCurrentPage() {
 }
 
 void XojPageView::addSelectionToLibrary() {
-    if (EditSelection* selection = this->xournal->getSelection()) {
+    if (this->captureRegion) {
+        Control* control = this->xournal->getControl();
+        EditSelection* selection = this->xournal->getSelection();
+        if (control) {
+            auto contents = buildCaptureContents(control, this->getPage(), *this->captureRegion, selection);
+            if (contents) {
+                ClipsManager::saveElements(std::move(contents->elements));
+            }
+        }
+    } else if (EditSelection* selection = this->xournal->getSelection()) {
         ClipsManager::saveSelection(selection);
     }
     this->clearCaptureRegion();
@@ -910,7 +1012,8 @@ void XojPageView::showCapturePopup(const PositionInputData& pos, bool hasElement
                 if (view->captureRegion && control && control->getWindow()) {
                     if (SelectionPopup* popup = control->getWindow()->getSelectionPopup(); popup) {
                         popup->show(view, data->x, data->y, /*showCurrentPageAction=*/data->hasElements,
-                                    /*showNewPageAction=*/true);
+                                    /*showNewPageAction=*/true,
+                                    /*showLibraryAction=*/view->getPage()->getBackgroundType().isPdfPage());
                     }
                 }
                 return G_SOURCE_REMOVE;
@@ -957,6 +1060,12 @@ void XojPageView::addCaptureRegionToNewPage() {
         dy = pageH / 2.0 - (region.y + region.height / 2.0);
     }
 
+    // Build the region contents (image + vectors) in region-local coordinates. Zero-size or render failure: do nothing.
+    auto contents = buildCaptureContents(control, source, region, selection);
+    if (!contents) {
+        return;
+    }
+
     // Ascending clip order, positions recomputed from the document.
     size_t insertPos = sourceNo + 1;
     PageRef lastCreated = this->lastNewPage.lock();
@@ -987,50 +1096,15 @@ void XojPageView::addCaptureRegionToNewPage() {
 
     Layer* newLayer = newPage->getSelectedLayer();
 
-    // PDF source: render the captured region at ~150 DPI into one Image element.
-    if (isPdf) {
-        constexpr double renderDpi = 150.0;
-        const double scale = renderDpi / 72.0;  // page units (pt) -> pixels
-        const int pxW = std::max(1, round_cast<int>(region.width * scale));
-        const int pxH = std::max(1, round_cast<int>(region.height * scale));
-
-        XojPdfPageSPtr pdfPage = source->getPdfPageNr() != npos ? doc->getPdfPage(source->getPdfPageNr()) : nullptr;
-        if (pdfPage) {
-            xoj::util::CairoSurfaceSPtr surface(
-                    cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pxW, pxH), xoj::util::adopt);
-            cairo_t* cr = cairo_create(surface.get());
-            cairo_set_source_rgb(cr, 1., 1., 1.);
-            cairo_paint(cr);
-            cairo_scale(cr, scale, scale);
-            cairo_translate(cr, -region.x, -region.y);
-            pdfPage->render(cr);
-            cairo_destroy(cr);
-
-            const cairo_write_func_t writeFunc = [](void* bufferPtr, const unsigned char* data,
-                                                    unsigned int length) -> cairo_status_t {
-                reinterpret_cast<std::string*>(bufferPtr)->append(reinterpret_cast<const char*>(data), length);
-                return CAIRO_STATUS_SUCCESS;
-            };
-            std::string png;
-            cairo_surface_write_to_png_stream(surface.get(), writeFunc, &png);
-
-            auto image = std::make_unique<Image>();
-            image->setImage(std::move(png));
-            if (!image->renderBuffer().has_value()) {
-                // Position so that region.origin maps to (region.x + dx, region.y + dy).
-                image->setTransformation(xoj::util::Matrix::TRANSLATION(region.x + dx, region.y + dy) *
-                                         xoj::util::Matrix::SCALING(1.0 / scale, 1.0 / scale));
-                doc->lock();
-                newLayer->addElement(std::move(image));
-                doc->unlock();
-            }
-        }
+    // Place the region-local contents so the captured region centers on the new page.
+    const double shiftX = region.x + dx;
+    const double shiftY = region.y + dy;
+    doc->lock();
+    for (auto& e: contents->elements) {
+        e->move(shiftX, shiftY);
+        newLayer->addElement(std::move(e));
     }
-
-    // Clone any selected (in-rectangle) elements on top, shifted so the region centers on the new page.
-    if (selection) {
-        selection->duplicateSelectionOnPageAt(newPage, newLayer, dx, dy);
-    }
+    doc->unlock();
 
     // Do not scroll to / select the new page: keep the view on the source.
     control->insertPage(newPage, insertPos, /*shouldScrollToPage=*/false);

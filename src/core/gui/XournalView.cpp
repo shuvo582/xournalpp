@@ -392,6 +392,9 @@ void XournalView::pageSelected(size_t page) {
         return;
     }
 
+    // A capture box belongs to the page it was drawn on: never leave it behind when another page comes into focus.
+    this->clearCaptureRegions();
+
     control->getWindow()->getPdfToolbox()->userCancelSelection();
 
     if (this->lastSelectedPage != npos && this->lastSelectedPage < this->viewPages.size()) {
@@ -652,6 +655,21 @@ void XournalView::clearSelection() {
 
     getCursor()->setMouseSelectionType(CURSOR_SELECTION_NONE);
     control->getToolHandler()->setSelectionEditTools(false, false, false, false);
+}
+
+void XournalView::clearCaptureRegions() {
+    bool any = false;
+    for (auto& v: this->viewPages) {
+        if (v && v->captureRegion) {
+            v->clearCaptureRegion();
+            any = true;
+        }
+    }
+    if (any) {
+        if (MainWindow* win = control->getWindow(); win && win->getSelectionPopup()) {
+            win->getSelectionPopup()->hide();
+        }
+    }
 }
 
 void XournalView::deleteSelection(EditSelection* sel) {

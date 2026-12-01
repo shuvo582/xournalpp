@@ -325,7 +325,7 @@ public:
 
     /// Whether the "Capture PDF Region" toggle is on (runtime only, not persisted)
     bool isPdfRegionCaptureEnabled() const { return pdfRegionCaptureEnabled; }
-    void setPdfRegionCaptureEnabled(bool enabled) { pdfRegionCaptureEnabled = enabled; }
+    void setPdfRegionCaptureEnabled(bool enabled);
 
     /**
      * Show floating toolbox at specified coordinates

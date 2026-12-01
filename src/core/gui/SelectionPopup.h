@@ -46,7 +46,8 @@ public:
 
 public:
     /// Show the panel anchored at the provided point (widget-coordinates) for the given target page view.
-    void show(XojPageView* target, int x, int y, bool showCurrentPageAction = true, bool showNewPageAction = true);
+    void show(XojPageView* target, int x, int y, bool showCurrentPageAction = true, bool showNewPageAction = true,
+              bool showLibraryAction = true);
 
     /**
      * Show the panel just below the given rectangle (scrolled-window coordinates), horizontally centered on it,

@@ -95,7 +95,8 @@ SelectionPopup::~SelectionPopup() {
     gtk_overlay_remove_overlay(this->overlay, this->widget.get());
 }
 
-void SelectionPopup::show(XojPageView* target, int x, int y, bool showCurrentPageAction, bool showNewPageAction) {
+void SelectionPopup::show(XojPageView* target, int x, int y, bool showCurrentPageAction, bool showNewPageAction,
+                          bool showLibraryAction) {
     this->target = target;
     this->position = xoj::util::Point<int>{x, y};
     this->belowRect = false;
@@ -107,8 +108,10 @@ void SelectionPopup::show(XojPageView* target, int x, int y, bool showCurrentPag
     // Set per-button visibility after show_all (which would otherwise show everything).
     for (const auto& [action, button]: this->actionButtons) {
         bool visible = true;
-        if (action == &XojPageView::addSelectionToCurrentPage || action == &XojPageView::addSelectionToLibrary) {
+        if (action == &XojPageView::addSelectionToCurrentPage) {
             visible = showCurrentPageAction;
+        } else if (action == &XojPageView::addSelectionToLibrary) {
+            visible = showLibraryAction;
         } else if (action == &XojPageView::addSelectionToNewPage) {
             visible = showNewPageAction;
         }

@@ -1,36 +1,34 @@
 # NOTES
 
-## Selection panel + Clips sidebar
+## Selection panel + Clips sidebar + Capture
 
 Files touched:
-- src/core/gui/SelectionPopup.h/.cpp (new earlier): persistent overlay panel; action buttons from a table.
-- src/core/gui/MainWindow.h/.cpp: owns SelectionPopup + items table; "Add to library" row (document-save icon).
-- src/core/gui/PageView.h/.cpp: showSelectionPopup/showSelectionPopupBelowSelection/hideSelectionPopup; addSelectionToCurrentPage/addSelectionToNewPage/addSelectionToLibrary; CaptureRegion overlay.
-- src/core/control/tools/EditSelection.h/.cpp: duplicateSelection / duplicateSelectionOnPage(At).
-- src/core/control/tools/ClipsManager.h/.cpp (new): listClips / saveSelection / insertClip / deleteClip + change callback.
-- src/core/gui/sidebar/clips/SidebarClipsPage.h/.cpp (new): GtkListBox of clips; click inserts, right-click Delete.
+- src/core/gui/SelectionPopup.h/.cpp: persistent overlay panel; action buttons from a table; show() takes per-action visibility (current/new page/library).
+- src/core/gui/MainWindow.h/.cpp: owns SelectionPopup + items table (Add to current/new page/library).
+- src/core/gui/PageView.h/.cpp: show/hide selection popup; addSelectionToCurrentPage/NewPage/Library; CaptureRegion overlay; buildCaptureContents() shared helper; any page press clears the capture box.
+- src/core/gui/XournalView.h/.cpp: clearCaptureRegions() (all views) called from pageSelected (page change / scroll focus).
+- src/core/control/Control.h/.cpp: setPdfRegionCaptureEnabled (off clears box); toolChanged clears box when leaving Select-Rect.
+- src/core/control/tools/ClipsManager.h/.cpp: listClips / saveSelection / saveElements / insertClip / deleteClip + change callback; writes a 128px preview.
+- src/core/gui/sidebar/clips/SidebarClipsPage.h/.cpp: GtkListBox of clips; click inserts, right-click Delete.
 - src/core/gui/sidebar/Sidebar.cpp: adds SidebarClipsPage tab.
 - src/core/control/PageBackgroundChangeController.h/.cpp: getPageTypeForNewPages + public copyBackgroundFromOtherPage.
 - ui/xournalpp.css: #selectionPopup styles.
 
 Key functions:
-- SelectionPopup::show/hide/getOverlayPosition: overlay child, non-grabbing; showBelowRect anchors below selection.
-- XojPageView::showSelectionPopup: g_idle deferred; guarded by selection->getView()==this.
-- XojPageView::addSelectionToLibrary: ClipsManager::saveSelection, then clearCaptureRegion + xournal->clearSelection + hideSelectionPopup.
-- ClipsManager::saveSelection: clones selection (+pending move) onto a tight Plain/white XojPage, SaveHandler -> config/clips/clip-N.xopp; next free N; fires change callback.
-- ClipsManager::insertClip: LoadHandler loads clip, clones elements, centers on visible part of current page (clamped, fallback page center), one InsertsUndoAction.
-- ClipsManager::listClips/deleteClip: scan/remove config/clips/clip-N.xopp, sorted by N.
-- SidebarClipsPage: reload() rebuilds rows; row-activated inserts; right-click GtkMenu Delete; refresh via ClipsManager change callback.
+- buildCaptureContents (PageView.cpp): region-local elements (image first, vectors on top); nullopt on zero-size/render failure.
+- XojPageView::addCaptureRegionToNewPage: uses helper, shifts content to center on new page, one page-insert undo.
+- XojPageView::addSelectionToLibrary: capture box -> helper + ClipsManager::saveElements; else saveSelection; then clear box + selection + hide.
+- ClipsManager::saveElements: tight Plain/white page + preview, SaveHandler -> config/clips/clip-N.xopp; next free N; change callback.
+- ClipsManager::insertClip: LoadHandler, clones all elements (image + strokes) centered on visible page part, one InsertsUndoAction.
+- SidebarClipsPage: reload() rebuilds rows; row-activated inserts; right-click GtkMenu Delete.
 
 Done:
-- Popup: Add to current page / Add to new page / Add to library (all clear selection + hide popup). Esc/selection change hides.
-- New-page clip: background follows New Page dropdown, never copies PDF bg; keeps view on source; ascending order; one undo per clip.
-- Capture PDF Region toggle: Select-Rectangle release can always show panel; PDF region rendered ~150 DPI as Image + cloned elements, one undo.
-- Clips: saved as one .xopp per clip, named "Clip N"; insert is editable + single undo; Delete removes file and row.
-- Layout/typing: changes defer via g_idle past release handling; panel clamped to scroll area.
+- Popup: Add to current page / new page / library (all clear selection + hide). Esc/selection change hides.
+- Capture: panel shows Add-to-library next to Add-to-new-page on PDF source; both share buildCaptureContents; box cleared on ✕, Esc, any page press, page change/scroll focus, toggle off, tool change, and every panel action.
+- Clips: one .xopp per clip "Clip N" with thumbnail; insert editable + single undo; Delete removes file and row.
 
 Next:
-- Verify on GTK3 build in CI (no local build). Tune panel/clips styling if needed.
+- Verify on GTK3 build in CI (no local build). Tune styling if needed.
 
 ## GitHub Actions
 - build-linux-appimage.yml: dispatch + push master, reuses make-installer-linux.yml; ccache+apt cache; AppImage artifact.

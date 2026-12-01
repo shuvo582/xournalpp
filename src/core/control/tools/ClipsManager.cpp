@@ -8,6 +8,8 @@
 #include <utility>    // for move
 #include <vector>
 
+#include <cairo.h>  // for cairo_create, cairo_destroy
+
 #include "control/Control.h"                        // for Control
 #include "control/tools/EditSelection.h"            // for EditSelection
 #include "control/xojfile/LoadHandler.h"            // for LoadHandler
@@ -28,6 +30,10 @@
 #include "util/PathUtil.h"                          // for getConfigSubfolder
 #include "util/Range.h"                             // for Range
 #include "util/Rectangle.h"                         // for Rectangle
+#include "util/raii/CairoWrappers.h"                // for CairoSurfaceSPtr
+#include "util/safe_casts.h"                        // for ceil_cast
+#include "view/DocumentView.h"                      // for DocumentView
+#include "view/background/BackgroundFlags.h"        // for BackgroundFlags
 
 namespace {
 constexpr auto CLIPS_SUBFOLDER = "clips";
@@ -57,6 +63,82 @@ auto computeBounds(const std::vector<ElementPtr>& elements) -> Range {
         range = range.unite(Range(e->getBoundingBox()));
     }
     return range;
+}
+
+/// Render a 128px thumbnail of the clip page so SaveHandler writes a <preview> into the .xopp.
+void setClipPreview(Document& doc) {
+    constexpr int previewSize = 128;
+    if (doc.getPageCount() == 0) {
+        return;
+    }
+    PageRef page = doc.getPage(0);
+
+    double width = page->getWidth();
+    double height = page->getHeight();
+    const double zoom = (width < height) ? previewSize / height : previewSize / width;
+    width *= zoom;
+    height *= zoom;
+
+    xoj::util::CairoSurfaceSPtr buffer(
+            cairo_image_surface_create(CAIRO_FORMAT_ARGB32, ceil_cast<int>(width), ceil_cast<int>(height)),
+            xoj::util::adopt);
+    cairo_t* cr = cairo_create(buffer.get());
+    cairo_scale(cr, zoom, zoom);
+
+    xoj::view::BackgroundFlags flags = xoj::view::BACKGROUND_SHOW_ALL;
+    flags.forceBackgroundColor = xoj::view::FORCE_AT_LEAST_BACKGROUND_COLOR;
+
+    DocumentView view;
+    view.drawPage(page, cr, true /* don't render erasable */, flags);
+    cairo_destroy(cr);
+
+    doc.setPreview(std::move(buffer));
+}
+
+/// Tight-fit the elements onto a small Plain/white page, then write clip-N.xopp (with a preview).
+auto saveElementsImpl(std::vector<ElementPtr> elements) -> bool {
+    if (elements.empty()) {
+        return false;
+    }
+
+    const Range bounds = computeBounds(elements);
+    const double width = std::max(bounds.getWidth() + 2 * CLIP_MARGIN, CLIP_MARGIN * 2);
+    const double height = std::max(bounds.getHeight() + 2 * CLIP_MARGIN, CLIP_MARGIN * 2);
+    const double shiftX = CLIP_MARGIN - bounds.minX;
+    const double shiftY = CLIP_MARGIN - bounds.minY;
+
+    auto page = std::make_shared<XojPage>(width, height);
+    page->setBackgroundType(PageType(PageTypeFormat::Plain));
+    page->setBackgroundColor(Colors::white);
+    Layer* layer = page->getSelectedLayer();
+    for (auto& e: elements) {
+        e->move(shiftX, shiftY);
+        layer->addElement(std::move(e));
+    }
+
+    DocumentHandler docHandler;
+    Document doc(&docHandler);
+    doc.addPage(page);
+    setClipPreview(doc);
+
+    // New clips get the next free number.
+    int nextNumber = 1;
+    for (const auto& clip: ClipsManager::listClips()) {
+        nextNumber = std::max(nextNumber, clip.number + 1);
+    }
+    const fs::path target = Util::getConfigSubfolder(CLIPS_SUBFOLDER) / makeClipFilename(nextNumber);
+
+    SaveHandler saver;
+    saver.prepareSave(&doc, target);
+    saver.saveTo(target);
+    if (!saver.getErrorMessage().empty()) {
+        return false;
+    }
+
+    if (changeCallback) {
+        changeCallback();
+    }
+    return true;
 }
 };  // namespace
 
@@ -104,48 +186,11 @@ auto ClipsManager::saveSelection(EditSelection* selection) -> bool {
         clone->move(dx, dy);
         clones.push_back(std::move(clone));
     }
-    if (clones.empty()) {
-        return false;
-    }
+    return saveElementsImpl(std::move(clones));
+}
 
-    // Tight bounding box of the clones, then shift them to a small margin on a page that just fits them.
-    const Range bounds = computeBounds(clones);
-    const double width = std::max(bounds.getWidth() + 2 * CLIP_MARGIN, CLIP_MARGIN * 2);
-    const double height = std::max(bounds.getHeight() + 2 * CLIP_MARGIN, CLIP_MARGIN * 2);
-    const double shiftX = CLIP_MARGIN - bounds.minX;
-    const double shiftY = CLIP_MARGIN - bounds.minY;
-
-    auto page = std::make_shared<XojPage>(width, height);
-    page->setBackgroundType(PageType(PageTypeFormat::Plain));
-    page->setBackgroundColor(Colors::white);
-    Layer* layer = page->getSelectedLayer();
-    for (auto& clone: clones) {
-        clone->move(shiftX, shiftY);
-        layer->addElement(std::move(clone));
-    }
-
-    DocumentHandler docHandler;
-    Document doc(&docHandler);
-    doc.addPage(page);
-
-    // New clips get the next free number.
-    int nextNumber = 1;
-    for (const auto& clip: listClips()) {
-        nextNumber = std::max(nextNumber, clip.number + 1);
-    }
-    const fs::path target = Util::getConfigSubfolder(CLIPS_SUBFOLDER) / makeClipFilename(nextNumber);
-
-    SaveHandler saver;
-    saver.prepareSave(&doc, target);
-    saver.saveTo(target);
-    if (!saver.getErrorMessage().empty()) {
-        return false;
-    }
-
-    if (changeCallback) {
-        changeCallback();
-    }
-    return true;
+auto ClipsManager::saveElements(std::vector<ElementPtr> elements) -> bool {
+    return saveElementsImpl(std::move(elements));
 }
 
 auto ClipsManager::insertClip(Control* control, const fs::path& clip) -> bool {

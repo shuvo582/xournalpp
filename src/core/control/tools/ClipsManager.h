@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+#include "model/Element.h"  // for ElementPtr
+
 #include "filesystem.h"  // for path
 
 class Control;
@@ -32,6 +34,9 @@ std::vector<ClipInfo> listClips();
 
 /// Save the selected elements as a new clip (numbered "Clip N"). Returns false on failure/empty selection.
 bool saveSelection(EditSelection* selection);
+
+/// Save an arbitrary set of elements as a new clip (numbered "Clip N"). Returns false on failure/empty set.
+bool saveElements(std::vector<ElementPtr> elements);
 
 /// Insert the clip's elements centered on the currently visible part of the current page (single undo action).
 bool insertClip(Control* control, const fs::path& clip);

@@ -1191,8 +1191,21 @@ void Control::selectDefaultTool() {
     }
 }
 
+void Control::setPdfRegionCaptureEnabled(bool enabled) {
+    this->pdfRegionCaptureEnabled = enabled;
+    // Turning capture off must not leave a capture box (and its panel) behind.
+    if (!enabled && this->win && this->win->getXournal()) {
+        this->win->getXournal()->clearCaptureRegions();
+    }
+}
+
 void Control::toolChanged() {
     ToolType type = toolHandler->getToolType();
+
+    // A capture box is only meaningful for the rectangle-selection tool: clear it when switching away.
+    if (type != TOOL_SELECT_RECT && this->win && this->win->getXournal()) {
+        this->win->getXournal()->clearCaptureRegions();
+    }
 
     this->actionDB->setActionState(Action::SELECT_TOOL, type);
 

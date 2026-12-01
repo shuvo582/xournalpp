@@ -64,6 +64,9 @@ public:
 
     void clearSelection();
 
+    /// Clear any "Capture PDF Region" box on every page (and hide the selection panel if one was shown).
+    void clearCaptureRegions();
+
     void layerChanged(size_t page);
 
     void requestFocus();
