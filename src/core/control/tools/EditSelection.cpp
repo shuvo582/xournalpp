@@ -776,7 +776,7 @@ void EditSelection::copySelection() {
     undo->addUndoAction(std::make_unique<InsertsUndoAction>(page, layer, getElementsView().clone()));
 }
 
-void EditSelection::duplicateSelection(double dx, double dy) {
+auto EditSelection::duplicateSelection(double dx, double dy) -> std::vector<const Element*> {
     PageRef page = this->sourcePage;
     Layer* layer = this->sourceLayer;
     Document* doc = this->view->getXournal()->getControl()->getDocument();
@@ -803,7 +803,8 @@ void EditSelection::duplicateSelection(double dx, double dy) {
     doc->unlock();
 
     page->fireRangeChanged(range);
-    undo->addUndoAction(std::make_unique<InsertsUndoAction>(page, layer, std::move(inserted)));
+    undo->addUndoAction(std::make_unique<InsertsUndoAction>(page, layer, std::vector<const Element*>(inserted)));
+    return inserted;
 }
 
 void EditSelection::duplicateSelectionOnPage(const PageRef& page, Layer* layer) {

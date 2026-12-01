@@ -286,8 +286,9 @@ public:
     /**
      * Clone the selected elements, shift the clones by (dx, dy) and add them to the source page's layer.
      * The current selection is left untouched. The insertion is a single undoable action.
+     * @return the added clones (owned by the layer)
      */
-    void duplicateSelection(double dx, double dy);
+    std::vector<const Element*> duplicateSelection(double dx, double dy);
 
     /**
      * Clone the selected elements (accounting for any pending translation) into the given page's layer, centered on

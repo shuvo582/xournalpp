@@ -860,13 +860,42 @@ void XojPageView::hideSelectionPopup() {
 }
 
 void XojPageView::addSelectionToCurrentPage() {
+    std::vector<const Element*> clones;
+    PageRef page;
+    Layer* layer = nullptr;
     if (EditSelection* selection = this->xournal->getSelection()) {
         const double offset = 20.0 / this->xournal->getZoom();
-        selection->duplicateSelection(offset, offset);
+        page = selection->getSourcePage();
+        layer = selection->getSourceLayer();
+        clones = selection->duplicateSelection(offset, offset);
     }
     this->clearCaptureRegion();
     // Clear the selection through the Esc/click-away path so the original elements return to the page unchanged.
     this->xournal->clearSelection();
+
+    // Make the new copies the active selection (works on the returned clones), leaving the originals unselected.
+    Document* doc = this->xournal->getControl()->getDocument();
+    if (page && layer && !clones.empty()) {
+        const size_t pageNo = doc->indexOf(page);
+        if (pageNo != npos) {
+            if (XojPageView* view = this->xournal->getViewFor(pageNo); view) {
+                InsertionOrderRef refs;
+                refs.reserve(clones.size());
+                for (const Element* e: clones) {
+                    const auto pos = layer->indexOf(e);
+                    if (pos != Element::InvalidIndex) {
+                        refs.emplace_back(e, pos);
+                    }
+                }
+                std::sort(refs.begin(), refs.end());
+                if (!refs.empty()) {
+                    auto newSelection = SelectionFactory::createFromElementsOnActiveLayer(
+                            this->xournal->getControl(), page, view, refs);
+                    this->xournal->setSelection(newSelection.release());
+                }
+            }
+        }
+    }
     hideSelectionPopup();
 }
 

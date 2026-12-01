@@ -39,9 +39,16 @@ bool saveSelection(EditSelection* selection);
 bool saveElements(std::vector<ElementPtr> elements);
 
 /// Insert the clip's elements centered on the currently visible part of the current page (single undo action).
+/// The inserted elements become the active selection so they can be dragged right away.
 bool insertClip(Control* control, const fs::path& clip);
 
-/// Remove the clip file.
+/// The PNG thumbnail path stored next to the clip ("clip-N.xopp" -> "clip-N.png").
+fs::path previewPath(const fs::path& clip);
+
+/// Render the clip's thumbnail PNG if it does not exist yet. Returns true when the file exists afterwards.
+bool ensureClipPreview(const fs::path& clip);
+
+/// Remove the clip file and its thumbnail.
 bool deleteClip(const fs::path& clip);
 
 /// Register a callback invoked after clips are added or removed (used by the sidebar to refresh).

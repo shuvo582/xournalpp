@@ -8,8 +8,8 @@ Files touched:
 - src/core/gui/PageView.h/.cpp: show/hide selection popup; addSelectionToCurrentPage/NewPage/Library; CaptureRegion overlay; buildCaptureContents() shared helper; any page press clears the capture box.
 - src/core/gui/XournalView.h/.cpp: clearCaptureRegions() (all views) called from pageSelected (page change / scroll focus).
 - src/core/control/Control.h/.cpp: setPdfRegionCaptureEnabled (off clears box); toolChanged clears box when leaving Select-Rect.
-- src/core/control/tools/ClipsManager.h/.cpp: listClips / saveSelection / saveElements / insertClip / deleteClip + change callback; writes a 128px preview.
-- src/core/gui/sidebar/clips/SidebarClipsPage.h/.cpp: GtkListBox of clips; click inserts, right-click Delete.
+- src/core/control/tools/ClipsManager.h/.cpp: listClips / saveSelection / saveElements / insertClip / deleteClip + change callback; writes a 128px preview into the .xopp and a 140px-wide clip-N.png next to it (renderClipPng/ensureClipPreview/previewPath); deleteClip removes both.
+- src/core/gui/sidebar/clips/SidebarClipsPage.h/.cpp: GtkListBox of clips; row = 140px thumbnail + name + "✕" delete button; click inserts and selects, right-click Delete too; reload renders missing PNGs.
 - src/core/gui/sidebar/Sidebar.cpp: adds SidebarClipsPage tab.
 - src/core/control/PageBackgroundChangeController.h/.cpp: getPageTypeForNewPages + public copyBackgroundFromOtherPage.
 - ui/xournalpp.css: #selectionPopup styles.
@@ -19,11 +19,12 @@ Key functions:
 - XojPageView::addCaptureRegionToNewPage: uses helper, shifts content to center on new page, one page-insert undo.
 - XojPageView::addSelectionToLibrary: capture box -> helper + ClipsManager::saveElements; else saveSelection; then clear box + selection + hide.
 - ClipsManager::saveElements: tight Plain/white page + preview, SaveHandler -> config/clips/clip-N.xopp; next free N; change callback.
-- ClipsManager::insertClip: LoadHandler, clones all elements (image + strokes) centered on visible page part, one InsertsUndoAction.
-- SidebarClipsPage: reload() rebuilds rows; row-activated inserts; right-click GtkMenu Delete.
+- ClipsManager::insertClip: LoadHandler, clones all elements (image + strokes) centered on visible page part, adds one InsertsUndoAction, then selects the inserted clones (draggable).
+- XojPageView::addSelectionToCurrentPage: EditSelection::duplicateSelection now returns clones; originals stay unselected, the new copy becomes the active selection.
+- SidebarClipsPage: reload() rebuilds rows and renders missing clip-N.png; row-activated inserts; "✕" button (idle delete) and right-click GtkMenu Delete remove .xopp + .png.
 
 Done:
-- Popup: Add to current page / new page / library (all clear selection + hide). Esc/selection change hides.
+- Popup: Add to current page (duplicates, keeps the new copy selected); new page / library clear selection + hide. Esc/selection change hides.
 - Capture: panel shows Add-to-library next to Add-to-new-page on PDF source; both share buildCaptureContents; box cleared on ✕, Esc, any page press, page change/scroll focus, toggle off, tool change, and every panel action.
 - Clips: one .xopp per clip "Clip N" with thumbnail; insert editable + single undo; Delete removes file and row.
 

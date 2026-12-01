@@ -43,6 +43,7 @@ private:
     static void rowActivated(GtkListBox* box, GtkListBoxRow* row, SidebarClipsPage* self);
     static gboolean rowButtonPress(GtkWidget* widget, GdkEvent* event, SidebarClipsPage* self);
     static void deleteActivated(GtkMenuItem* item, SidebarClipsPage* self);
+    static void deleteButtonClicked(GtkButton* button, SidebarClipsPage* self);
 
 private:
     IconNameHelper iconNameHelper;

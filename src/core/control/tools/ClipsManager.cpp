@@ -29,6 +29,7 @@
 #include "util/Color.h"                             // for Colors::white
 #include "util/PathUtil.h"                          // for getConfigSubfolder
 #include "util/Range.h"                             // for Range
+#include "util/StringUtils.h"                       // for char_cast
 #include "util/Rectangle.h"                         // for Rectangle
 #include "util/raii/CairoWrappers.h"                // for CairoSurfaceSPtr
 #include "util/safe_casts.h"                        // for ceil_cast
@@ -38,10 +39,42 @@
 namespace {
 constexpr auto CLIPS_SUBFOLDER = "clips";
 constexpr double CLIP_MARGIN = 20.0;
+constexpr int CLIP_PREVIEW_WIDTH = 140;
 
 std::function<void()> changeCallback;
 
 auto makeClipFilename(int number) -> std::string { return "clip-" + std::to_string(number) + ".xopp"; }
+
+auto makePreviewFilename(const fs::path& clip) -> fs::path {
+    return clip.parent_path() / (clip.stem().string() + ".png");
+}
+
+/// Render the page to a PNG thumbnail CLIP_PREVIEW_WIDTH wide using the regular document view rendering.
+auto renderClipPng(const PageRef& page, const fs::path& target) -> bool {
+    const double pageWidth = page->getWidth();
+    const double pageHeight = page->getHeight();
+    if (pageWidth <= 0 || pageHeight <= 0) {
+        return false;
+    }
+
+    const double zoom = CLIP_PREVIEW_WIDTH / pageWidth;
+    const int pxW = CLIP_PREVIEW_WIDTH;
+    const int pxH = std::max(1, round_cast<int>(pageHeight * zoom));
+
+    xoj::util::CairoSurfaceSPtr buffer(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pxW, pxH),
+                                       xoj::util::adopt);
+    cairo_t* cr = cairo_create(buffer.get());
+    cairo_scale(cr, zoom, zoom);
+
+    xoj::view::BackgroundFlags flags = xoj::view::BACKGROUND_SHOW_ALL;
+    flags.forceBackgroundColor = xoj::view::FORCE_AT_LEAST_BACKGROUND_COLOR;
+
+    DocumentView view;
+    view.drawPage(page, cr, true /* don't render erasable */, flags);
+    cairo_destroy(cr);
+
+    return cairo_surface_write_to_png(buffer.get(), char_cast(target.u8string().c_str())) == CAIRO_STATUS_SUCCESS;
+}
 
 /// Parse "clip-<N>.xopp", returning -1 if the filename does not match.
 auto clipNumberFromPath(const fs::path& p) -> int {
@@ -134,6 +167,8 @@ auto saveElementsImpl(std::vector<ElementPtr> elements) -> bool {
     if (!saver.getErrorMessage().empty()) {
         return false;
     }
+
+    renderClipPng(page, makePreviewFilename(target));
 
     if (changeCallback) {
         changeCallback();
@@ -252,12 +287,21 @@ auto ClipsManager::insertClip(Control* control, const fs::path& clip) -> bool {
         dy = std::clamp(dy, -bounds.minY, page->getHeight() - bounds.maxY);
     }
 
-    Layer* layer = page->getSelectedLayer();
-    Document* doc = control->getDocument();
+    XojPageView* view = nullptr;
+    if (XournalView* xournal = control->getWindow()->getXournal(); xournal) {
+        view = xournal->getViewFor(control->getCurrentPageNo());
+    }
+    if (!view) {
+        return false;
+    }
 
+    // Insert on the page, then make the inserted elements the active selection (as paste does) so they can be
+    // dragged right away. The insertion stays one undoable action.
+    Layer* layer = page->getSelectedLayer();
     std::vector<const Element*> inserted;
     inserted.reserve(clones.size());
     Range range;
+    Document* doc = control->getDocument();
     doc->lock();
     for (auto& clone: clones) {
         clone->move(dx, dy);
@@ -268,8 +312,42 @@ auto ClipsManager::insertClip(Control* control, const fs::path& clip) -> bool {
     doc->unlock();
 
     page->fireRangeChanged(range);
-    control->getUndoRedoHandler()->addUndoAction(std::make_unique<InsertsUndoAction>(page, layer, std::move(inserted)));
+    // Keep `inserted` for the selection below: the undo action stores its own copy.
+    control->getUndoRedoHandler()->addUndoAction(std::make_unique<InsertsUndoAction>(page, layer, inserted));
+
+    InsertionOrderRef refs;
+    refs.reserve(inserted.size());
+    for (const Element* e: inserted) {
+        const auto pos = layer->indexOf(e);
+        if (pos != Element::InvalidIndex) {
+            refs.emplace_back(e, pos);
+        }
+    }
+    std::sort(refs.begin(), refs.end());
+    if (!refs.empty()) {
+        auto selection = SelectionFactory::createFromElementsOnActiveLayer(control, page, view, refs);
+        control->getWindow()->getXournal()->setSelection(selection.release());
+    }
     return true;
+}
+
+auto ClipsManager::previewPath(const fs::path& clip) -> fs::path { return makePreviewFilename(clip); }
+
+auto ClipsManager::ensureClipPreview(const fs::path& clip) -> bool {
+    const fs::path preview = makePreviewFilename(clip);
+    std::error_code ec;
+    if (fs::exists(preview, ec) && !ec) {
+        return true;
+    }
+
+    try {
+        LoadHandler loader;
+        std::unique_ptr<Document> clipDoc = loader.loadDocument(clip);
+        if (!clipDoc || clipDoc->getPageCount() == 0) {
+            return false;
+        }
+        return renderClipPng(clipDoc->getPage(0), preview);
+    } catch (const std::exception&) { return false; }
 }
 
 auto ClipsManager::deleteClip(const fs::path& clip) -> bool {
@@ -278,6 +356,8 @@ auto ClipsManager::deleteClip(const fs::path& clip) -> bool {
     if (ec) {
         return false;
     }
+    std::error_code previewEc;
+    fs::remove(makePreviewFilename(clip), previewEc);
     if (changeCallback) {
         changeCallback();
     }
