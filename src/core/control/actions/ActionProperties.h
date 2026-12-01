@@ -1157,3 +1157,8 @@ struct ActionProperties<Action::TOGGLE_TAPE_MODE> {
         ctrl->setTapeModeEnabled(g_variant_get_boolean(p));
     }
 };
+
+template <>
+struct ActionProperties<Action::REMOVE_ALL_TAPES> {
+    static void callback(GSimpleAction*, GVariant*, Control* ctrl) { ctrl->removeAllTapes(); }
+};

@@ -108,6 +108,10 @@
      <attribute name="action">win.delete</attribute>
      <attribute name="accel">Delete</attribute>
     </item>
+    <item>
+     <attribute name="label" translatable="yes">Remove all tapes</attribute>
+     <attribute name="action">win.remove-all-tapes</attribute>
+    </item>
    </section>
    <section>
      <submenu>

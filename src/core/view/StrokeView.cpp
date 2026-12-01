@@ -5,12 +5,14 @@
 
 #include <glib.h>  // for g_warning
 
-#include "model/Stroke.h"    // for Stroke, StrokeTool::HIGHLIGHTER
-#include "util/Assert.h"     // for xoj_assert
-#include "util/Color.h"      // for cairo_set_source_rgbi
-#include "util/Rectangle.h"  // for Rectangle
-#include "view/Mask.h"       // for Mask
-#include "view/View.h"       // for Context, OPACITY_NO_AUDIO, view
+#include "model/Stroke.h"             // for Stroke, StrokeTool::HIGHLIGHTER
+#include "util/Assert.h"              // for xoj_assert
+#include "util/Color.h"               // for cairo_set_source_rgbi
+#include "util/Rectangle.h"           // for Rectangle
+#include "util/Util.h"                // for cairo_set_dash_from_vector
+#include "util/raii/CairoWrappers.h"  // for CairoSaveGuard
+#include "view/Mask.h"                // for Mask
+#include "view/View.h"                // for Context, OPACITY_NO_AUDIO, view
 
 #include "ErasableStrokeView.h"  // for ErasableStrokeView
 #include "StrokeViewHelper.h"
@@ -26,7 +28,18 @@ StrokeView::StrokeView(const Stroke* s): s(s) {}
 void StrokeView::draw(const Context& ctx) const {
 
     if (s->isRevealed()) {
-        // Tape peek: draw nothing so the covered content shows through.
+        // Tape peek: show only the outline so the covered content stays visible inside (like Samsung Notes tape).
+        if (s->getPointCount() >= 2) {
+            xoj::util::CairoSaveGuard saveGuard(ctx.cr);
+            cairo_set_line_join(ctx.cr, CAIRO_LINE_JOIN_ROUND);
+            cairo_set_line_cap(ctx.cr, CAIRO_LINE_CAP[s->getStrokeCapStyle()]);
+            cairo_set_line_width(ctx.cr, std::max(s->getWidth(), 1.0));
+            const std::vector<double> dashes = {6.0, 6.0};
+            Util::cairo_set_dash_from_vector(ctx.cr, dashes, 0);
+            Util::cairo_set_source_rgbi(ctx.cr, s->getColor(), 0.9);
+            StrokeViewHelper::pathToCairo(ctx.cr, s->getPointVector());
+            cairo_stroke(ctx.cr);
+        }
         return;
     }
 

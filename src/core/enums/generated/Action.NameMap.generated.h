@@ -123,4 +123,5 @@ constexpr const char* ACTION_NAMES[] = {  // Action to string conversion map
         "layer-active",
         "position-highlighting",
         "toggle-pdf-region-capture",
-        "toggle-tape-mode"};
+        "toggle-tape-mode",
+        "remove-all-tapes"};

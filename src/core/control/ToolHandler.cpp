@@ -480,6 +480,8 @@ void ToolHandler::saveState() const {
                 st.setString("type", "deleteStroke");
             } else if (this->getEraserType() == ERASER_TYPE_WHITEOUT) {
                 st.setString("type", "whiteout");
+            } else if (this->getEraserType() == ERASER_TYPE_ERASE_TAPE_ONLY) {
+                st.setString("type", "eraseTapeOnly");
             } else  // ERASER_TYPE_DEFAULT
             {
                 st.setString("type", "default");
@@ -559,6 +561,8 @@ void ToolHandler::loadState() {
                         tool->setEraserType(ERASER_TYPE_DELETE_STROKE);
                     } else if (type == "whiteout") {
                         tool->setEraserType(ERASER_TYPE_WHITEOUT);
+                    } else if (type == "eraseTapeOnly") {
+                        tool->setEraserType(ERASER_TYPE_ERASE_TAPE_ONLY);
                     } else {
                         tool->setEraserType(ERASER_TYPE_DEFAULT);
                     }

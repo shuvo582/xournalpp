@@ -139,6 +139,7 @@
               <item translatable="yes">Standard</item>
               <item translatable="yes">Whiteout</item>
               <item translatable="yes">Delete stroke</item>
+              <item translatable="yes">Erase tape only</item>
             </items>
           </object>
           <packing>

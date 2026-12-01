@@ -63,11 +63,27 @@ void EraseHandler::erase(double x, double y) {
     }
 }
 
+namespace {
+/// A tape is a rectangle filled with the pen (see the Tape Mode feature): opaque PEN stroke.
+bool isTape(const Stroke* s) { return s->getToolType() == StrokeTool::PEN && s->getFill() == 255; }
+};  // namespace
+
 void EraseHandler::eraseStroke(Layer* l, Stroke* s, double x, double y, Range& range) {
+    const EraserType eraserType = this->handler->getEraserType();
+    const bool tapeOnly = eraserType == ERASER_TYPE_ERASE_TAPE_ONLY;
+    if (tapeOnly && !isTape(s)) {
+        // The tape-only eraser must never damage notes: leave non-tape strokes untouched.
+        return;
+    }
+
     ErasableStroke* erasable = s->getErasable();
-    if (!erasable) {
-        if (this->handler->getEraserType() == ERASER_TYPE_DELETE_STROKE) {
-            if (!s->intersects(x, y, halfEraserSize)) {
+    // Tapes are always deleted whole by the tape-only eraser, even if partially erased before.
+    if (!erasable || (tapeOnly && isTape(s))) {
+        if (eraserType == ERASER_TYPE_DELETE_STROKE || tapeOnly) {
+            // A tape is a filled shape: its path is only the outline, so test the filled area (bounding box),
+            // padded by the eraser size, rather than the outline path.
+            const bool hit = tapeOnly ? s->hasBoundingBoxContaining(x, y) : s->intersects(x, y, halfEraserSize);
+            if (!hit) {
                 // The stroke does not intersect the eraser square
                 return;
             }

@@ -204,6 +204,8 @@ void ButtonConfigGui::loadSettings() {
         gtk_combo_box_set_active(GTK_COMBO_BOX(cbEraserType), 2);
     } else if (cfg->eraserMode == ERASER_TYPE_DELETE_STROKE) {
         gtk_combo_box_set_active(GTK_COMBO_BOX(cbEraserType), 3);
+    } else if (cfg->eraserMode == ERASER_TYPE_ERASE_TAPE_ONLY) {
+        gtk_combo_box_set_active(GTK_COMBO_BOX(cbEraserType), 4);
     } else {
         gtk_combo_box_set_active(GTK_COMBO_BOX(cbEraserType), 0);
     }
@@ -266,6 +268,8 @@ void ButtonConfigGui::saveSettings() {
         cfg->eraserMode = ERASER_TYPE_WHITEOUT;
     } else if (eraserMode == 3) {
         cfg->eraserMode = ERASER_TYPE_DELETE_STROKE;
+    } else if (eraserMode == 4) {
+        cfg->eraserMode = ERASER_TYPE_ERASE_TAPE_ONLY;
     } else {
         cfg->eraserMode = ERASER_TYPE_NONE;
     }

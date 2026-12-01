@@ -331,6 +331,9 @@ public:
     bool isTapeModeEnabled() const { return tapeModeEnabled; }
     void setTapeModeEnabled(bool enabled);
 
+    /// Delete every tape (opaque PEN-filled stroke) on the current page as a single undoable action.
+    void removeAllTapes();
+
     /**
      * Show floating toolbox at specified coordinates
      * @param x x coordinate relative to main window

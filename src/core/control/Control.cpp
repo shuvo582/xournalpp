@@ -90,6 +90,7 @@
 #include "plugin/PluginController.h"                             // for Plug...
 #include "settings/RecolorParameters.h"                          // for RecolorParameters
 #include "undo/AddUndoAction.h"                                  // for AddU...
+#include "undo/DeleteUndoAction.h"                               // for DeleteUndoAction
 #include "undo/InsertDeletePageUndoAction.h"                     // for Inse...
 #include "undo/InsertUndoAction.h"                               // for Inse...
 #include "undo/MoveSelectionToLayerUndoAction.h"                 // for Move...
@@ -101,6 +102,7 @@
 #include "util/PathUtil.h"                                       // for clea...
 #include "util/PlaceholderString.h"                              // for Plac...
 #include "util/PopupWindowWrapper.h"                             // for PopupWindowWrapper
+#include "util/Range.h"                                          // for Range
 #include "util/Stacktrace.h"                                     // for Stac...
 #include "util/StringUtils.h"                                    // for char_cast
 #include "util/Util.h"                                           // for exec...
@@ -1200,6 +1202,52 @@ void Control::setPdfRegionCaptureEnabled(bool enabled) {
 }
 
 void Control::setTapeModeEnabled(bool enabled) { this->tapeModeEnabled = enabled; }
+
+void Control::removeAllTapes() {
+    PageRef page = getCurrentPage();
+    if (!page) {
+        return;
+    }
+    Layer* layer = page->getSelectedLayer();
+    if (!layer) {
+        return;
+    }
+
+    // A tape is an opaque PEN-filled stroke (see Tape Mode). Collect them before mutating the layer list.
+    std::vector<Element*> tapes;
+    for (auto& e: layer->getElements()) {
+        if (e->getType() != ELEMENT_STROKE) {
+            continue;
+        }
+        auto* s = dynamic_cast<Stroke*>(e.get());
+        if (s && s->getToolType() == StrokeTool::PEN && s->getFill() == 255) {
+            tapes.push_back(s);
+        }
+    }
+    if (tapes.empty()) {
+        return;
+    }
+
+    auto undo = std::make_unique<DeleteUndoAction>(page, /*eraser=*/true);
+    Range range;
+    doc->lock();
+    for (Element* e: tapes) {
+        auto pos = layer->indexOf(e);
+        if (pos == Element::InvalidIndex) {
+            continue;
+        }
+        range = range.unite(Range(e->getBoundingBox()));
+        auto removed = layer->removeElementAt(e, pos);
+        undo->addElement(layer, std::move(removed.e), removed.pos);
+    }
+    doc->unlock();
+
+    undoRedo->addUndoAction(std::move(undo));
+    page->fireRangeChanged(range);
+    if (this->win && this->win->getXournal()) {
+        this->win->getXournal()->repaintSelection(true);
+    }
+}
 
 void Control::toolChanged() {
     ToolType type = toolHandler->getToolType();
