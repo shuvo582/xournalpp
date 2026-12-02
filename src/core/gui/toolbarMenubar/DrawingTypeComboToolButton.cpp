@@ -22,6 +22,22 @@ static GtkWidget* createPopoverEntry(const DrawingTypeComboToolButton::Entry& e)
     gtk_box_append(box, gtk_image_new_from_icon_name(e.icon.c_str(), GTK_ICON_SIZE_SMALL_TOOLBAR));
     gtk_box_append(box, gtk_label_new(e.name.c_str()));
     gtk_widget_set_tooltip_text(entry, e.name.c_str());
+
+    // Smart Shape v2 toggle: lives on the same row as the Stroke recognizer entry. ON enables the new
+    // hold-to-snap recognizer; the legacy recognizer then stays out of the way.
+    if (e.action == Action::TOOL_DRAW_SHAPE_RECOGNIZER) {
+        GtkBox* row = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6));
+        gtk_box_append(row, entry);
+        GtkWidget* v2 = gtk_check_button_new_with_label("v2");
+        gtk_widget_set_can_focus(v2, false);
+        gtk_widget_set_tooltip_text(v2, _("Smart Shape v2: hold still for 500 ms to snap and select a shape"));
+        gtk_actionable_set_action_name(GTK_ACTIONABLE(v2),
+                                       (std::string("win.") + Action_toString(Action::TOGGLE_SMART_SHAPE_V2)).c_str());
+        gtk_box_append(row, v2);
+        gtk_widget_show_all(GTK_WIDGET(row));
+        return GTK_WIDGET(row);
+    }
+
     return entry;
 }
 
@@ -49,7 +65,8 @@ DrawingTypeComboToolButton::Entry::Entry(std::string name, std::string icon, con
         name(std::move(name)),
         icon(std::move(icon)),
         gAction(db.getAction(a)),
-        fullActionName(std::string("win.") + g_action_get_name(G_ACTION(gAction.get()))) {}
+        fullActionName(std::string("win.") + g_action_get_name(G_ACTION(gAction.get()))),
+        action(a) {}
 
 DrawingTypeComboToolButton::DrawingTypeComboToolButton(std::string id, IconNameHelper& icons, const ActionDatabase& db):
         AbstractToolItem(std::move(id), Category::TOOLS),

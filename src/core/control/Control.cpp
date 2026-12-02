@@ -1203,6 +1203,8 @@ void Control::setPdfRegionCaptureEnabled(bool enabled) {
 
 void Control::setTapeModeEnabled(bool enabled) { this->tapeModeEnabled = enabled; }
 
+void Control::setSmartShapeV2Enabled(bool enabled) { this->smartShapeV2Enabled = enabled; }
+
 void Control::removeAllTapes() {
     PageRef page = getCurrentPage();
     if (!page) {

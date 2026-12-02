@@ -15,11 +15,16 @@
 #include "control/layer/LayerController.h"            // for LayerController
 #include "control/settings/Settings.h"                // for Settings
 #include "control/settings/SettingsEnums.h"           // for EmptyLastPageAppendType
-#include "control/shaperecognizer/ShapeRecognizer.h"  // for ShapeRecognizer
-#include "control/tools/InputHandler.h"               // for InputHandler::P...
-#include "control/tools/SnapToGridInputHandler.h"     // for SnapToGridInput...
-#include "gui/inputdevices/PositionInputData.h"       // for PositionInputData
-#include "model/Document.h"                           // for Document
+#include "control/shaperecognizer/ShapeRecognizer.h"       // for ShapeRecognizer
+#include "control/shaperecognizer/SmartShapeRecognizer.h"  // for SmartShapeRecognizer
+#include "control/tools/EditSelection.h"                  // for SelectionFactory
+#include "control/tools/InputHandler.h"                   // for InputHandler::P...
+#include "control/tools/SnapToGridInputHandler.h"         // for SnapToGridInput...
+#include "gui/MainWindow.h"                               // for MainWindow
+#include "gui/PageView.h"                                 // for XojPageView
+#include "gui/XournalView.h"                              // for XournalView
+#include "gui/inputdevices/PositionInputData.h"           // for PositionInputData
+#include "model/Document.h"                               // for Document
 #include "model/Element.h"
 #include "model/Layer.h"                                    // for Layer
 #include "model/LineStyle.h"                                // for LineStyle
@@ -66,8 +71,56 @@ auto StrokeHandler::onMotionNotifyEvent(const PositionInputData& pos, double zoo
         return true;
     }
 
+    // Smart Shape v2: a stationary hold of 500 ms triggers the snap. Small jitter keeps the timer
+    // running; a real move restarts it.
+    if (this->smartShapeActive && !this->smartShapeApplied) {
+        const Point p(pos.x / zoom, pos.y / zoom);
+        if (std::hypot(p.x - this->smartShapeLastPos.x, p.y - this->smartShapeLastPos.y) >
+            SMART_SHAPE_MOVE_TOLERANCE) {
+            this->smartShapeLastPos = p;
+            this->armSmartShapeTimer();
+        }
+    }
+
     stabilizer->processEvent(pos);
     return true;
+}
+
+void StrokeHandler::cancelSmartShapeTimer() { this->smartShapeTimer.cancel(); }
+
+void StrokeHandler::armSmartShapeTimer() {
+    this->smartShapeTimer = g_timeout_add(
+            500,
+            +[](gpointer data) -> gboolean { return StrokeHandler::smartShapeTimeout(data); },
+            this);
+}
+
+auto StrokeHandler::smartShapeTimeout(gpointer selfPtr) -> gboolean {
+    auto* self = static_cast<StrokeHandler*>(selfPtr);
+    self->smartShapeTimer.consume();  // this source fires now
+
+    if (!self->stroke || self->smartShapeApplied) {
+        return G_SOURCE_REMOVE;
+    }
+
+    Stroke* raw = self->stroke.get();
+    Layer* layer = self->page->getSelectedLayer();
+    auto recognized = SmartShapeRecognizer::recognize(raw, layer);
+    if (!recognized) {
+        // Not enough of a shape yet: retry only if the stroke grew since the last attempt, so a tiny dot does
+        // not keep a timer alive forever.
+        const size_t count = raw->getPointCount();
+        if (count > self->smartShapeLastAttemptCount) {
+            self->smartShapeLastAttemptCount = count;
+            self->armSmartShapeTimer();
+        }
+        return G_SOURCE_REMOVE;
+    }
+
+    self->smartShapeApplied = true;
+    // strokeRecognizerDetected repaints, replaces the stroke and (here) selects the perfect shape.
+    self->strokeRecognizerDetected(std::move(recognized), layer, /*select=*/true);
+    return G_SOURCE_REMOVE;
 }
 
 void StrokeHandler::paintTo(Point point) {
@@ -125,6 +178,8 @@ void StrokeHandler::drawSegmentTo(const Point& point) {
 }
 
 void StrokeHandler::onSequenceCancelEvent() {
+    this->cancelSmartShapeTimer();
+    this->smartShapeActive = false;
     if (this->stroke) {
         this->viewPool->dispatchAndClear(xoj::view::StrokeToolView::CANCELLATION_REQUEST,
                                          Range(this->stroke->getBoundingBox()));
@@ -161,6 +216,8 @@ void StrokeHandler::finalizeStroke(double pressure) {
 }
 
 void StrokeHandler::onButtonReleaseEvent(const PositionInputData& pos, double zoom) {
+    this->cancelSmartShapeTimer();
+    this->smartShapeActive = false;
     if (!stroke) {
         return;
     }
@@ -187,7 +244,7 @@ void StrokeHandler::onButtonReleaseEvent(const PositionInputData& pos, double zo
     }
 
     ToolHandler* h = control->getToolHandler();
-    if (h->getDrawingType() == DRAWING_TYPE_SHAPE_RECOGNIZER) {
+    if (h->getDrawingType() == DRAWING_TYPE_SHAPE_RECOGNIZER && !control->isSmartShapeV2Enabled()) {
         ShapeRecognizer reco;
 
         auto recognized = reco.recognizePatterns(stroke.get(), control->getSettings()->getStrokeRecognizerMinSize());
@@ -212,7 +269,7 @@ void StrokeHandler::onButtonReleaseEvent(const PositionInputData& pos, double zo
     page->fireElementChanged(ptr);
 }
 
-void StrokeHandler::strokeRecognizerDetected(std::unique_ptr<Stroke> recognized, Layer* layer) {
+void StrokeHandler::strokeRecognizerDetected(std::unique_ptr<Stroke> recognized, Layer* layer, bool select) {
     recognized->setWidth(stroke->hasPressure() ? stroke->getAvgPressure() : stroke->getWidth());
 
     // snapping
@@ -253,6 +310,19 @@ void StrokeHandler::strokeRecognizerDetected(std::unique_ptr<Stroke> recognized,
     // gets displayed instead of the old one).
     this->viewPool->dispatchAndClear(xoj::view::StrokeToolView::FINALIZATION_REQUEST, range);
     page->fireElementChanged(recognizedPtr);
+
+    // Smart Shape v2: immediately make the perfect shape the active EditSelection so its handles can be used.
+    if (select) {
+        doc->lock_shared();
+        const size_t pageNo = doc->indexOf(page);
+        doc->unlock_shared();
+        XournalView* xournal = control->getWindow() ? control->getWindow()->getXournal() : nullptr;
+        XojPageView* view = xournal ? xournal->getViewFor(pageNo) : nullptr;
+        if (view) {
+            auto sel = SelectionFactory::createFromElementOnActiveLayer(control, page, view, recognizedPtr);
+            xournal->setSelection(sel.release());
+        }
+    }
 }
 
 void StrokeHandler::onButtonPressEvent(const PositionInputData& pos, double zoom) {
@@ -269,6 +339,16 @@ void StrokeHandler::onButtonPressEvent(const PositionInputData& pos, double zoom
     stroke->addPoint(Point(this->buttonDownPoint.x, this->buttonDownPoint.y, width));
 
     stabilizer->initialize(this, zoom, pos);
+
+    this->smartShapeApplied = false;
+    this->smartShapeLastAttemptCount = 0;
+    this->smartShapeLastPos = Point(this->buttonDownPoint.x, this->buttonDownPoint.y);
+    ToolHandler* h = this->control->getToolHandler();
+    this->smartShapeActive =
+            this->control->isSmartShapeV2Enabled() && h->getDrawingType() == DRAWING_TYPE_SHAPE_RECOGNIZER;
+    if (this->smartShapeActive) {
+        this->armSmartShapeTimer();
+    }
 }
 
 void StrokeHandler::onButtonDoublePressEvent(const PositionInputData&, double) {

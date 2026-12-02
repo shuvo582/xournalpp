@@ -36,6 +36,7 @@ public:
         std::string icon;
         ActionRef gAction;
         std::string fullActionName;
+        Action action = Action::TOOL_DRAW_SHAPE_RECOGNIZER;
     };
     DrawingTypeComboToolButton(std::string id, IconNameHelper& icons, const ActionDatabase& db);
 

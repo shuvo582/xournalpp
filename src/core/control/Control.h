@@ -331,6 +331,10 @@ public:
     bool isTapeModeEnabled() const { return tapeModeEnabled; }
     void setTapeModeEnabled(bool enabled);
 
+    /// Whether the Smart Shape v2 recognizer is on (runtime only, not persisted; default off)
+    bool isSmartShapeV2Enabled() const { return smartShapeV2Enabled; }
+    void setSmartShapeV2Enabled(bool enabled);
+
     /// Delete every tape (opaque PEN-filled stroke) on the current page as a single undoable action.
     void removeAllTapes();
 
@@ -495,6 +499,9 @@ private:
 
     /// Runtime-only "Tape Mode" toggle (default off, not saved)
     bool tapeModeEnabled = false;
+
+    /// Runtime-only "Smart Shape v2" toggle (default off, not saved)
+    bool smartShapeV2Enabled = false;
 
     Settings* settings = nullptr;
     std::unique_ptr<Palette> palette;

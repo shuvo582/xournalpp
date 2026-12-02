@@ -11,12 +11,14 @@
 
 #pragma once
 
-#include <memory>  // for unique_ptr
+#include <cstddef>  // for size_t
+#include <memory>   // for unique_ptr
 
 #include <gdk/gdk.h>  // for GdkEventKey
 
 #include "model/PageRef.h"  // for PageRef
 #include "model/Point.h"    // for Point
+#include "util/raii/GSourceURef.h"  // for GSourceURef
 
 #include "InputHandler.h"            // for InputHandler
 #include "SnapToGridInputHandler.h"  // for SnapToGridInputHandler
@@ -83,10 +85,19 @@ protected:
      */
     void drawSegmentTo(const Point& point);
 
-    void strokeRecognizerDetected(std::unique_ptr<Stroke> recognized, Layer* layer);
+    void strokeRecognizerDetected(std::unique_ptr<Stroke> recognized, Layer* layer, bool select = false);
 
     /// Finalizes the stroke using the provided pressure as last point
     void finalizeStroke(double pressure);
+
+    /// Arms/restarts the 500 ms hold timer used by the Smart Shape v2 recognizer.
+    void armSmartShapeTimer();
+
+    /// Cancels the Smart Shape v2 hold timer (idempotent).
+    void cancelSmartShapeTimer();
+
+    /// Fired by the hold timer: try to snap the current stroke and select the result.
+    static auto smartShapeTimeout(gpointer self) -> gboolean;
 
 protected:
     Point buttonDownPoint;  // used for tapSelect and filtering - never snapped to grid.
@@ -102,7 +113,16 @@ private:
 
     std::shared_ptr<xoj::util::DispatchPool<xoj::view::StrokeToolView>> viewPool;
 
+    /// Smart Shape v2: hold-to-snap timer and the last pointer position used to detect "still".
+    xoj::util::GSourceURef smartShapeTimer;
+    Point smartShapeLastPos;
+    bool smartShapeActive = false;
+    bool smartShapeApplied = false;
+    size_t smartShapeLastAttemptCount = 0;
+
     friend class StrokeStabilizer::Active;
 
     static constexpr double MAX_WIDTH_VARIATION = 0.3;
+    /// Pointer travel (page units) above which the hold timer restarts.
+    static constexpr double SMART_SHAPE_MOVE_TOLERANCE = 4.0;
 };

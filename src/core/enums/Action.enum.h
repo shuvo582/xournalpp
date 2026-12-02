@@ -178,6 +178,7 @@ enum class Action : size_t {
     POSITION_HIGHLIGHTING,
     TOGGLE_PDF_REGION_CAPTURE,
     TOGGLE_TAPE_MODE,
+    TOGGLE_SMART_SHAPE_V2,
     REMOVE_ALL_TAPES,
 
     // Keep this last value

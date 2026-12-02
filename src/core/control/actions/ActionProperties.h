@@ -1159,6 +1159,16 @@ struct ActionProperties<Action::TOGGLE_TAPE_MODE> {
 };
 
 template <>
+struct ActionProperties<Action::TOGGLE_SMART_SHAPE_V2> {
+    using state_type = bool;
+    static state_type initialState(Control*) { return false; }
+    static void callback(GSimpleAction* ga, GVariant* p, Control* ctrl) {
+        g_simple_action_set_state(ga, p);
+        ctrl->setSmartShapeV2Enabled(g_variant_get_boolean(p));
+    }
+};
+
+template <>
 struct ActionProperties<Action::REMOVE_ALL_TAPES> {
     static void callback(GSimpleAction*, GVariant*, Control* ctrl) { ctrl->removeAllTapes(); }
 };
