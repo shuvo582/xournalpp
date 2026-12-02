@@ -137,11 +137,140 @@ auto makeRectangleShape(Stroke* source, const Rectangle<double>& r) -> std::uniq
     return s;
 }
 
-auto makeLineShape(Stroke* source, const Point& a, const Point& b) -> std::unique_ptr<Stroke> {
+/// Max distance of the stroke's points from the straight segment [a, b].
+auto maxDeviationFromLine(const std::vector<Point>& pts, const Point& a, const Point& b) -> double {
+    const double dx = b.x - a.x;
+    const double dy = b.y - a.y;
+    const double len2 = dx * dx + dy * dy;
+    if (len2 == 0.0) {
+        return 0.0;
+    }
+    double worst = 0.0;
+    for (const auto& p: pts) {
+        const double t = std::max(0.0, std::min(1.0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+        const double px = a.x + t * dx;
+        const double py = a.y + t * dy;
+        worst = std::max(worst, std::hypot(p.x - px, p.y - py));
+    }
+    return worst;
+}
+
+/// Number of vertices of a closed polygon whose turning angle is a real corner (above angleThreshold). A rough
+/// rectangle has four; a circle/ellipse that got simplified into a coarse loop does not.
+auto countCorners(const std::vector<Point>& pts, double angleThreshold) -> size_t {
+    const size_t n = pts.size();
+    if (n < 3) {
+        return 0;
+    }
+    size_t corners = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (turningAngleAt(pts, i) >= angleThreshold) {
+            corners++;
+        }
+    }
+    return corners;
+}
+
+/// Shoelace area of a closed polygon.
+auto polygonArea(const std::vector<Point>& pts) -> double {
+    double sum = 0.0;
+    const size_t n = pts.size();
+    for (size_t i = 0; i < n; i++) {
+        const Point& p = pts[i];
+        const Point& q = pts[(i + 1) % n];
+        sum += p.x * q.y - q.x * p.y;
+    }
+    return std::abs(sum) / 2.0;
+}
+
+/// True when the simplified closed polygon is a reasonably rectangular loop: four (up to six, for noisy edges)
+/// real corners and a polygon that fills most of its bounding box (a circle/ellipse/squiggle does not).
+auto looksLikeRectangle(const std::vector<Point>& simple, const Rectangle<double>& box) -> bool {
+    if (box.width <= 0.0 || box.height <= 0.0) {
+        return false;
+    }
+    const size_t corners = countCorners(simple, 0.6);  // ~34 degrees
+    if (corners < 4 || corners > 6) {
+        return false;
+    }
+    return polygonArea(simple) / (box.width * box.height) > 0.72;
+}
+
+/// Snaps near-horizontal/near-vertical lines to a perfectly flat/upright line. Real angles are kept.
+auto makeLineShape(Stroke* source, const Point& aIn, const Point& bIn) -> std::unique_ptr<Stroke> {
+    Point a = aIn;
+    Point b = bIn;
+    const double dx = b.x - a.x;
+    const double dy = b.y - a.y;
+    const double angle = std::atan2(std::abs(dy), std::abs(dx));  // [0, pi/2]
+    // Lines drawn roughly along an axis become perfectly flat/upright; anything further off keeps its angle.
+    constexpr double AXIS_TOLERANCE = 12.0 * M_PI / 180.0;
+
+    if (angle < AXIS_TOLERANCE) {
+        const double midY = 0.5 * (a.y + b.y);
+        a.y = b.y = midY;
+    } else if (angle > M_PI / 2.0 - AXIS_TOLERANCE) {
+        const double midX = 0.5 * (a.x + b.x);
+        a.x = b.x = midX;
+    }
+
     auto s = makeStroke(source);
     s->addPoint(Point(a.x, a.y));
     s->addPoint(Point(b.x, b.y));
     return s;
+}
+
+auto makeEllipseShape(Stroke* source, double cx, double cy, double rx, double ry) -> std::unique_ptr<Stroke>;
+auto fitCircle(const std::vector<Point>& pts, double& cx, double& cy, double& r) -> bool;
+
+/// Fraction of the full turn covered by the points around (cx, cy): 1.0 for a closed loop, smaller for an open arc.
+auto angularCoverage(const std::vector<Point>& pts, double cx, double cy) -> double {
+    std::vector<double> angles;
+    angles.reserve(pts.size());
+    for (const auto& p: pts) {
+        angles.push_back(std::atan2(p.y - cy, p.x - cx));
+    }
+    std::sort(angles.begin(), angles.end());
+    double maxGap = 0.0;
+    for (size_t i = 1; i < angles.size(); i++) {
+        maxGap = std::max(maxGap, angles[i] - angles[i - 1]);
+    }
+    // Wrap-around gap between the last and the first angle.
+    if (!angles.empty()) {
+        maxGap = std::max(maxGap, angles.front() + 2.0 * M_PI - angles.back());
+    }
+    return 1.0 - maxGap / (2.0 * M_PI);
+}
+
+/// Least-squares circle/ellipse fit. minCoverage is the fraction of a full turn the points must span, so open
+/// handwriting is not mistaken for an ellipse. rmseLimit is relative to the fitted radius.
+auto makeFittedEllipse(Stroke* source, const std::vector<Point>& pts, const Rectangle<double>& box,
+                       double rmseLimit, double minCoverage) -> std::unique_ptr<Stroke> {
+    double cx = 0, cy = 0, r = 0;
+    if (!fitCircle(pts, cx, cy, r) || r <= 0.0) {
+        return nullptr;
+    }
+    double sumSq = 0.0;
+    for (const auto& p: pts) {
+        const double d = std::hypot(p.x - cx, p.y - cy) - r;
+        sumSq += d * d;
+    }
+    const double rmse = std::sqrt(sumSq / static_cast<double>(pts.size()));
+    if (rmse / r >= rmseLimit) {
+        return nullptr;
+    }
+    if (angularCoverage(pts, cx, cy) < minCoverage) {
+        return nullptr;
+    }
+    const double aspect = (std::min(box.width, box.height) > 1e-6) ?
+                                  std::max(box.width, box.height) / std::min(box.width, box.height) :
+                                  1.0;
+    if (aspect > 1.25) {
+        // Clearly oblong: preserve the ellipse proportions around the drawn box's centre.
+        return makeEllipseShape(source, box.x + box.width / 2.0, box.y + box.height / 2.0, box.width / 2.0,
+                                box.height / 2.0);
+    }
+    return makeEllipseShape(source, cx, cy, r, r);
 }
 
 auto makeEllipseShape(Stroke* source, double cx, double cy, double rx, double ry) -> std::unique_ptr<Stroke> {
@@ -263,7 +392,8 @@ auto SmartShapeRecognizer::recognize(Stroke* stroke, Layer* layer) -> std::uniqu
     const Point& first = pts.front();
     const Point& last = pts.back();
     const double closingDist = std::sqrt(dist2(first, last));
-    const bool closed = closingDist < std::max(8.0, 0.12 * diag);
+    // Hand-drawn loops rarely close exactly; allow a fairly generous gap so rectangles/circles still register.
+    const bool closed = closingDist < std::max(12.0, 0.18 * diag);
 
     const double eps = std::max(2.0, 0.02 * diag);
 
@@ -276,12 +406,19 @@ auto SmartShapeRecognizer::recognize(Stroke* stroke, Layer* layer) -> std::uniqu
     std::vector<Point> simpleRaw = rdp(openPts, eps);
 
     if (!closed) {
-        // Open stroke: a straight line when RDP reduces it to two points.
-        if (simpleRaw.size() == 2) {
+        // Open stroke: a straight line only when the whole stroke stays close to start→end (so arcs and
+        // ordinary strokes are not flattened). Near-horizontal/vertical lines are snapped flat/upright.
+        const double length = std::sqrt(dist2(first, last));
+        if (length > 10.0 && maxDeviationFromLine(pts, first, last) < std::max(5.0, 0.06 * length)) {
             return makeLineShape(stroke, first, last);
         }
-        // Not a recognizable open shape: fall back to its bounding box.
-        return makeRectangleShape(stroke, box);
+        // A circle drawn with a small gap: accept only if it spans most of a full turn. Snap only happens on a
+        // deliberate hold, so this is a little permissive.
+        if (auto ellipse = makeFittedEllipse(stroke, pts, box, 0.15, 0.70)) {
+            return ellipse;
+        }
+        // Not a recognizable open shape: leave the handwriting alone.
+        return nullptr;
     }
 
     // The first/last points of a closed stroke often meet in the middle of a side: drop such false corners
@@ -289,34 +426,17 @@ auto SmartShapeRecognizer::recognize(Stroke* stroke, Layer* layer) -> std::uniqu
     std::vector<Point> simple = simpleRaw;
     removeNearCollinear(simple, 0.35);  // ~20 degrees
 
-    // Closed stroke: rectangle when (after dropping collinear points) four corners remain.
-    if (simple.size() == 4) {
+    // Closed stroke: rectangle when the simplified polygon has ~4 corners that hug the bounding box (hand-drawn
+    // rectangles often simplify to 5-6 points, so allow that and test the fit).
+    if (looksLikeRectangle(simple, box)) {
         return makeRectangleShape(stroke, contentBoundsForRect(layer, stroke, box));
     }
 
     // Closed stroke: circle/ellipse when a least-squares circle fits the points closely.
-    double cx = 0, cy = 0, r = 0;
-    if (fitCircle(openPts, cx, cy, r)) {
-        double sumSq = 0.0;
-        for (const auto& p: openPts) {
-            const double d = std::hypot(p.x - cx, p.y - cy) - r;
-            sumSq += d * d;
-        }
-        const double rmse = std::sqrt(sumSq / static_cast<double>(openPts.size()));
-        // A circle fits a rough loop but not a triangle/polygon.
-        if (r > 0.0 && rmse / r < 0.15) {
-            const double aspect = (std::min(box.width, box.height) > 1e-6) ?
-                                          std::max(box.width, box.height) / std::min(box.width, box.height) :
-                                          1.0;
-            if (aspect > 1.25) {
-                // Clearly oblong: preserve the ellipse proportions around the drawn box's centre.
-                return makeEllipseShape(stroke, box.x + box.width / 2.0, box.y + box.height / 2.0, box.width / 2.0,
-                                        box.height / 2.0);
-            }
-            return makeEllipseShape(stroke, cx, cy, r, r);
-        }
+    if (auto ellipse = makeFittedEllipse(stroke, openPts, box, 0.15, 0.82)) {
+        return ellipse;
     }
 
-    // Fallback: snap to the bounding box.
-    return makeRectangleShape(stroke, box);
+    // Nothing matched: leave the stroke untouched.
+    return nullptr;
 }

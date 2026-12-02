@@ -2,13 +2,14 @@
 
 ## Smart Shape v2 (GoodNotes-style) + Auto-Select
 Toggle: small "v2" check on the SAME ROW as the Stroke recognizer entry in the DRAW combo popover.
-Runtime-only (default OFF, not saved). When ON, legacy v1 recognizer is skipped; when OFF, v1 behaves as before.
+Runtime-only (default OFF, not saved). Works with the NORMAL pen/highlighter (no need to pick "Stroke recognizer"):
+only a trailing stationary hold snaps; a quick stroke stays ordinary handwriting. When ON, legacy v1 is skipped.
 - src/core/enums/Action.enum.h + generated/Action.NameMap.generated.h: `TOGGLE_SMART_SHAPE_V2` / "toggle-smart-shape-v2" (order matches enum; regenerate via `php generateConvert.php`).
 - src/core/control/control/actions/ActionProperties.h: bool state, calls `Control::setSmartShapeV2Enabled`.
 - src/core/control/Control.h/.cpp: `smartShapeV2Enabled` + getter/setter.
 - src/core/gui/toolbarMenubar/DrawingTypeComboToolButton.h/.cpp: Entry gains `Action action`; `createPopoverEntry` special-cases `TOOL_DRAW_SHAPE_RECOGNIZER` and returns a row `[recognizer toggle][v2 check]` bound to `win.toggle-smart-shape-v2`. Works with the user's "Minimal Top Copy" toolbar (uses DRAW).
-- src/core/control/shaperecognizer/SmartShapeRecognizer.h/.cpp (new): RDP simplify -> line (open, 2 pts), rectangle (closed, 4 corners after dropping collinear), circle/ellipse (closed, smooth -> least-squares Kasa circle fit; axis-aligned ellipse when aspect >1.25), else bounding-box fallback. Rectangle pads 10px around union of intersecting page elements (falls back to stroke bbox). Style copied via `applyStyleFrom`.
-- src/core/control/tools/StrokeHandler.h/.cpp: 500 ms hold timer (`GSourceURef`), armed on press when v2+SHAPE_RECOGNIZER; restarts on >4pt move; on fire runs SmartShapeRecognizer, replaces the live stroke, then `SelectionFactory::createFromElementOnActiveLayer` + `XournalView::setSelection` => shape immediately selected. Timer cancelled on release/cancel. v2 path bypasses v1.
+- src/core/control/shaperecognizer/SmartShapeRecognizer.h/.cpp (new): RDP simplify -> line (open, whole stroke within max(5, 6% len) of start->end; within 12deg of an axis snaps perfectly flat/upright, other angles kept), rectangle (closed, 4-6 real corners and polygon fills >72% of bbox), circle/ellipse (least-squares Kasa fit, RMSE/r<0.15; angular coverage >=0.82 closed or >=0.70 for a gapped loop; axis-aligned ellipse when aspect >1.25). If nothing matches the raw stroke is left untouched (no bbox fallback). Rectangle pads 10px around union of intersecting page elements (else stroke bbox). Style via `applyStyleFrom`.
+- src/core/control/tools/StrokeHandler.h/.cpp: 500 ms hold timer (`GSourceURef`), armed on press when v2 + TOOL_PEN (normal pen, no need to pick "Stroke recognizer"); restarts on >4pt move so normal drawing never snaps; on fire runs SmartShapeRecognizer, replaces the live stroke, then `SelectionFactory::createFromElementOnActiveLayer` + `XournalView::setSelection` => shape immediately selected. Timer cancelled on release/cancel. v2 path bypasses v1.
 
 ## Selection panel + Clips sidebar + Capture
 Files:

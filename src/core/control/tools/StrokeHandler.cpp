@@ -343,9 +343,10 @@ void StrokeHandler::onButtonPressEvent(const PositionInputData& pos, double zoom
     this->smartShapeApplied = false;
     this->smartShapeLastAttemptCount = 0;
     this->smartShapeLastPos = Point(this->buttonDownPoint.x, this->buttonDownPoint.y);
+    // v2 works with the normal pen: only a trailing hold triggers a snap, otherwise the stroke stays ordinary
+    // handwriting. It overrides the legacy drawing-type recognizer while enabled.
     ToolHandler* h = this->control->getToolHandler();
-    this->smartShapeActive =
-            this->control->isSmartShapeV2Enabled() && h->getDrawingType() == DRAWING_TYPE_SHAPE_RECOGNIZER;
+    this->smartShapeActive = this->control->isSmartShapeV2Enabled() && h->getToolType() == TOOL_PEN;
     if (this->smartShapeActive) {
         this->armSmartShapeTimer();
     }

@@ -123,6 +123,7 @@ private:
     friend class StrokeStabilizer::Active;
 
     static constexpr double MAX_WIDTH_VARIATION = 0.3;
-    /// Pointer travel (page units) above which the hold timer restarts.
+    /// Pointer travel (page units) above which the hold timer restarts. Small enough that continuous drawing always
+    /// resets it (no mid-stroke snap), large enough to ignore stylus jitter while holding still.
     static constexpr double SMART_SHAPE_MOVE_TOLERANCE = 4.0;
 };

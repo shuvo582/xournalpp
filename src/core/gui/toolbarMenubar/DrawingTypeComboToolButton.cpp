@@ -30,7 +30,8 @@ static GtkWidget* createPopoverEntry(const DrawingTypeComboToolButton::Entry& e)
         gtk_box_append(row, entry);
         GtkWidget* v2 = gtk_check_button_new_with_label("v2");
         gtk_widget_set_can_focus(v2, false);
-        gtk_widget_set_tooltip_text(v2, _("Smart Shape v2: hold still for 500 ms to snap and select a shape"));
+        gtk_widget_set_tooltip_text(
+                v2, _("Smart Shape v2: hold still for 500 ms at the end of a shape to snap and select it"));
         gtk_actionable_set_action_name(GTK_ACTIONABLE(v2),
                                        (std::string("win.") + Action_toString(Action::TOGGLE_SMART_SHAPE_V2)).c_str());
         gtk_box_append(row, v2);
