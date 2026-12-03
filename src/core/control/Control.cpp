@@ -164,6 +164,9 @@ Control::Control(GApplication* gtkApp, GladeSearchpath* gladeSearchPath): gtkApp
     this->toolHandler->loadState();
     this->toolHandler->loadButtonSettings();
 
+    this->tapeModeEnabled = this->settings->isFeatureTapeModeEnabled();
+    this->smartShapeV2Enabled = this->settings->isFeatureSmartShapeV2Enabled();
+
     /**
      * This is needed to update the previews
      */
@@ -1201,9 +1204,28 @@ void Control::setPdfRegionCaptureEnabled(bool enabled) {
     }
 }
 
-void Control::setTapeModeEnabled(bool enabled) { this->tapeModeEnabled = enabled; }
+void Control::setTapeModeEnabled(bool enabled) {
+    this->tapeModeEnabled = enabled;
+    this->settings->setFeatureTapeModeEnabled(enabled);
+}
 
-void Control::setSmartShapeV2Enabled(bool enabled) { this->smartShapeV2Enabled = enabled; }
+void Control::setSmartShapeV2Enabled(bool enabled) {
+    this->smartShapeV2Enabled = enabled;
+    this->settings->setFeatureSmartShapeV2Enabled(enabled);
+}
+
+void Control::returnToPenAfterDrawingShape() {
+    if (!this->settings->isFeatureReturnToPenAfterShape() || this->smartShapeV2Enabled || this->tapeModeEnabled) {
+        return;
+    }
+    ToolType type = this->toolHandler->getToolType();
+    if (type != TOOL_PEN && type != TOOL_HIGHLIGHTER) {
+        return;
+    }
+    this->selectTool(TOOL_PEN);
+    this->toolHandler->setDrawingType(DRAWING_TYPE_DEFAULT);
+    this->toolHandler->fireToolChanged();
+}
 
 void Control::removeAllTapes() {
     PageRef page = getCurrentPage();

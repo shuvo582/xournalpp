@@ -1151,7 +1151,7 @@ struct ActionProperties<Action::TOGGLE_PDF_REGION_CAPTURE> {
 template <>
 struct ActionProperties<Action::TOGGLE_TAPE_MODE> {
     using state_type = bool;
-    static state_type initialState(Control*) { return false; }
+    static state_type initialState(Control* ctrl) { return ctrl->isTapeModeEnabled(); }
     static void callback(GSimpleAction* ga, GVariant* p, Control* ctrl) {
         g_simple_action_set_state(ga, p);
         ctrl->setTapeModeEnabled(g_variant_get_boolean(p));
@@ -1161,7 +1161,7 @@ struct ActionProperties<Action::TOGGLE_TAPE_MODE> {
 template <>
 struct ActionProperties<Action::TOGGLE_SMART_SHAPE_V2> {
     using state_type = bool;
-    static state_type initialState(Control*) { return false; }
+    static state_type initialState(Control* ctrl) { return ctrl->isSmartShapeV2Enabled(); }
     static void callback(GSimpleAction* ga, GVariant* p, Control* ctrl) {
         g_simple_action_set_state(ga, p);
         ctrl->setSmartShapeV2Enabled(g_variant_get_boolean(p));

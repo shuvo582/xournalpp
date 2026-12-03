@@ -9,6 +9,7 @@
 
 #include "control/AudioController.h"             // for AudioController
 #include "control/Control.h"                     // for Control
+#include "control/actions/ActionDatabase.h"      // for ActionDatabase
 #include "control/settings/Settings.h"           // for Settings, SElement
 #include "control/settings/SettingsEnums.h"      // for STYLUS_CURSOR_ARROW
 #include "control/tools/StrokeStabilizerEnum.h"  // for AveragingMethod, Pre...
@@ -387,6 +388,11 @@ void SettingsDialog::load() {
     // Laser pointer
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(builder.get("sbLaserFadeOutTime")),
                               settings->getLaserPointerFadeOutTime());
+
+    // Features tab
+    loadCheckbox("cbFeatureSmartShapeV2", settings->isFeatureSmartShapeV2Enabled());
+    loadCheckbox("cbFeatureTapeMode", settings->isFeatureTapeModeEnabled());
+    loadCheckbox("cbFeatureReturnToPen", settings->isFeatureReturnToPenAfterShape());
 
     /**
      * Stabilizer related settings
@@ -786,6 +792,13 @@ void SettingsDialog::save() {
 
     settings->setLaserPointerFadeOutTime(static_cast<unsigned int>(
             gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(builder.get("sbLaserFadeOutTime")))));
+
+    // Features tab
+    bool featureV2 = getCheckbox("cbFeatureSmartShapeV2");
+    bool featureTape = getCheckbox("cbFeatureTapeMode");
+    settings->setFeatureReturnToPenAfterShape(getCheckbox("cbFeatureReturnToPen"));
+    control->getActionDatabase()->fireChangeActionState(Action::TOGGLE_SMART_SHAPE_V2, featureV2);
+    control->getActionDatabase()->fireChangeActionState(Action::TOGGLE_TAPE_MODE, featureTape);
 
     /**
      * Stabilizer related settings

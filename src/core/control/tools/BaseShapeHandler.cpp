@@ -126,6 +126,7 @@ void BaseShapeHandler::onButtonReleaseEvent(const PositionInputData& pos, double
     page->fireElementChanged(ptr);
 
     control->getCursor()->updateCursor();
+    control->returnToPenAfterDrawingShape();
 }
 
 void BaseShapeHandler::onButtonPressEvent(const PositionInputData& pos, double zoom) {

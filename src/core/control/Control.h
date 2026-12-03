@@ -331,9 +331,12 @@ public:
     bool isTapeModeEnabled() const { return tapeModeEnabled; }
     void setTapeModeEnabled(bool enabled);
 
-    /// Whether the Smart Shape v2 recognizer is on (runtime only, not persisted; default off)
+    /// Whether the Smart Shape v2 recognizer is on (persisted in Settings)
     bool isSmartShapeV2Enabled() const { return smartShapeV2Enabled; }
     void setSmartShapeV2Enabled(bool enabled);
+
+    /// After finishing a shape with pen/highlighter, switch back to the pen (skips Spline, Tape Mode and v2)
+    void returnToPenAfterDrawingShape();
 
     /// Delete every tape (opaque PEN-filled stroke) on the current page as a single undoable action.
     void removeAllTapes();
