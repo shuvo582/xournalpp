@@ -37,7 +37,7 @@ using std::string;
 
 constexpr auto const* DEFAULT_FONT = "Sans";
 constexpr auto DEFAULT_FONT_SIZE = 12;
-constexpr auto DEFAULT_TOOLBAR = "Portrait";
+constexpr auto DEFAULT_TOOLBAR = "Minimal Top Copy";
 
 /// Zoomstep value for Ctrl - and Zoom In and Out Button. Effect depends on dpi (REAL_PERCENTAGE_VALUE * zoom100Value)
 constexpr auto DEFAULT_ZOOM_STEP{10.};
@@ -116,8 +116,12 @@ void Settings::loadDefault() {
 
     this->menubarVisible = true;
 
-    this->autoloadMostRecent = false;
+    this->autoloadMostRecent = true;
     this->autoloadPdfXoj = true;
+
+    this->featureSmartShapeV2Enabled = false;
+    this->featureTapeModeEnabled = false;
+    this->featureReturnToPenAfterShape = true;
 
     this->stylusCursorType = STYLUS_CURSOR_DOT;
     this->eraserVisibility = ERASER_VISIBILITY_ALWAYS;
@@ -218,7 +222,7 @@ void Settings::loadDefault() {
     this->backgroundColor = Colors::xopp_gainsboro02;
 
     // clang-format off
-	this->pageTemplateSettings.parse("xoj/template\ncopyLastPageSettings=true\nsize=595.275591x841.889764\nbackgroundType=lined\nbackgroundColor=#ffffff\n");
+	this->pageTemplateSettings.parse("xoj/template\ncopyLastPageSize=true\ncopyLastPageSettings=true\nsize=1360.000000x630.000000\nbackgroundType=isodotted\nbackgroundColor=#fee7c4\n");
     // clang-format on
 
 #ifdef ENABLE_AUDIO
@@ -505,6 +509,12 @@ void Settings::parseItem(xmlDocPtr doc, xmlNodePtr cur) {
         this->autoloadMostRecent = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autoloadPdfXoj")) == 0) {
         this->autoloadPdfXoj = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
+    } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("featureSmartShapeV2Enabled")) == 0) {
+        this->featureSmartShapeV2Enabled = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
+    } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("featureTapeModeEnabled")) == 0) {
+        this->featureTapeModeEnabled = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
+    } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("featureReturnToPenAfterShape")) == 0) {
+        this->featureReturnToPenAfterShape = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("stylusCursorType")) == 0) {
         this->stylusCursorType = stylusCursorTypeFromString(reinterpret_cast<const char*>(value));
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("eraserVisibility")) == 0) {
@@ -1123,6 +1133,9 @@ void Settings::save() {
 
     SAVE_BOOL_PROP(autoloadMostRecent);
     SAVE_BOOL_PROP(autoloadPdfXoj);
+    SAVE_BOOL_PROP(featureSmartShapeV2Enabled);
+    SAVE_BOOL_PROP(featureTapeModeEnabled);
+    SAVE_BOOL_PROP(featureReturnToPenAfterShape);
     saveProperty("defaultSaveName", defaultSaveName.empty() ? "" : char_cast(defaultSaveName.c_str()), root);
     saveProperty("defaultPdfExportName", defaultPdfExportName.empty() ? "" : char_cast(defaultPdfExportName.c_str()),
                  root);
@@ -1746,6 +1759,36 @@ void Settings::setAutoloadPdfXoj(bool load) {
         return;
     }
     this->autoloadPdfXoj = load;
+    save();
+}
+
+auto Settings::isFeatureSmartShapeV2Enabled() const -> bool { return this->featureSmartShapeV2Enabled; }
+
+void Settings::setFeatureSmartShapeV2Enabled(bool enabled) {
+    if (this->featureSmartShapeV2Enabled == enabled) {
+        return;
+    }
+    this->featureSmartShapeV2Enabled = enabled;
+    save();
+}
+
+auto Settings::isFeatureTapeModeEnabled() const -> bool { return this->featureTapeModeEnabled; }
+
+void Settings::setFeatureTapeModeEnabled(bool enabled) {
+    if (this->featureTapeModeEnabled == enabled) {
+        return;
+    }
+    this->featureTapeModeEnabled = enabled;
+    save();
+}
+
+auto Settings::isFeatureReturnToPenAfterShape() const -> bool { return this->featureReturnToPenAfterShape; }
+
+void Settings::setFeatureReturnToPenAfterShape(bool enabled) {
+    if (this->featureReturnToPenAfterShape == enabled) {
+        return;
+    }
+    this->featureReturnToPenAfterShape = enabled;
     save();
 }
 

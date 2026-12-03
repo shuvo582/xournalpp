@@ -284,6 +284,15 @@ public:
     bool isAutoloadMostRecent() const;
     void setAutoloadMostRecent(bool load);
 
+    bool isFeatureSmartShapeV2Enabled() const;
+    void setFeatureSmartShapeV2Enabled(bool enabled);
+
+    bool isFeatureTapeModeEnabled() const;
+    void setFeatureTapeModeEnabled(bool enabled);
+
+    bool isFeatureReturnToPenAfterShape() const;
+    void setFeatureReturnToPenAfterShape(bool enabled);
+
     bool isAutoloadPdfXoj() const;
     void setAutoloadPdfXoj(bool load);
 
@@ -912,6 +921,13 @@ private:
      * Automatically load most recent document on application startup (true/false)
      */
     bool autoloadMostRecent{};
+
+    /**
+     * Persisted feature toggles (see the Settings "Features" tab)
+     */
+    bool featureSmartShapeV2Enabled{};
+    bool featureTapeModeEnabled{};
+    bool featureReturnToPenAfterShape{};
 
     /**
      * Automatically save documents for crash recovery each x minutes
