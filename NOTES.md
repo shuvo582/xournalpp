@@ -41,5 +41,19 @@ Known limits: tap after peek may select tape; already-selected tape is grabbed b
 ## GitHub Actions
 - build-linux-appimage.yml: dispatch + push master, reuses make-installer-linux.yml; ccache+apt cache; AppImage artifact.
 
+## Defaults: Minimal Top Copy, page template, last file, Features tab
+- resources-templates/toolbar.ini.in: stock `[Minimal Top Copy]` (LASER_POINTER after HIGHLIGHTER).
+- Settings.cpp `DEFAULT_TOOLBAR = "Minimal Top Copy"`; loadDefault autoloadMostRecent=true;
+  pageTemplate = copyLastPageSize+Settings, 1360x630, isodotted, #fee7c4.
+- Laser already in-tree (LaserPointerHandler/View, ToolEnums 23/24, ToolMenuHandler LASER_POINTER) - layout only.
+- Settings.h/.cpp: persisted `featureSmartShapeV2Enabled`, `featureTapeModeEnabled`, `featureReturnToPenAfterShape`
+  (load/save keys = member names; defaults off/off/on).
+- Control.cpp ctor seeds tape/v2 from Settings; `setTapeModeEnabled`/`setSmartShapeV2Enabled` persist;
+  `returnToPenAfterDrawingShape()` = skip if v2/tape/disabled, else select TOOL_PEN + reset drawing type.
+- ActionProperties.h TOGGLE_TAPE_MODE/TOGGLE_SMART_SHAPE_V2 initialState read Control (survives restart).
+- BaseShapeHandler.cpp onButtonReleaseEvent end calls `control->returnToPenAfterDrawingShape()` (rect/ellipse/arrow/line/coord; Spline untouched).
+- ui/settings.glade: "Features" tab (pos 13) cbFeatureSmartShapeV2/cbFeatureTapeMode/cbFeatureReturnToPen;
+  SettingsDialog load/save wires them (save fires action state changes).
+
 ## Rules
 - Never build locally; build only in GitHub Actions. Minimal literal edits, GTK3, no new deps.
