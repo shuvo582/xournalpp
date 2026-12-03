@@ -55,5 +55,11 @@ Known limits: tap after peek may select tape; already-selected tape is grabbed b
 - ui/settings.glade: "Features" tab (pos 13) cbFeatureSmartShapeV2/cbFeatureTapeMode/cbFeatureReturnToPen;
   SettingsDialog load/save wires them (save fires action state changes).
 
+## Fixes
+- settings.glade duplicate id: Features viewport uses `sidFeatureViewport` (was clashing `sid201`; duplicate ids make
+  gtk_builder_new_from_file abort -> SIGTRAP on Preferences). Validate with Gtk.Builder add_from_file before push.
+- ToolbarModel::parseGroup (`gui/toolbarMenubar/model/ToolbarModel.cpp`): `if (existsId(group)) return;` so a custom
+  toolbar.ini reusing a built-in id (e.g. `[Minimal Top Copy]`) is skipped; predefined wins, no duplicate/both-selected.
+
 ## Rules
 - Never build locally; build only in GitHub Actions. Minimal literal edits, GTK3, no new deps.

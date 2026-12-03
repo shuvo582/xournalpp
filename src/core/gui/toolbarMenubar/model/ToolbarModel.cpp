@@ -17,6 +17,12 @@ ToolbarModel::~ToolbarModel() = default;
 auto ToolbarModel::getToolbars() const -> const std::vector<std::unique_ptr<ToolbarData>>& { return this->toolbars; }
 
 void ToolbarModel::parseGroup(GKeyFile* config, const char* group, bool predefined, const Palette& colorPalette) {
+    // A custom toolbar.ini may reuse a built-in toolbar id. Keep the first (predefined) definition so the
+    // toolbar is listed once and its menu entry stays uniquely selected.
+    if (existsId(group)) {
+        return;
+    }
+
     auto data = std::make_unique<ToolbarData>(predefined);
 
     data->name = (predefined ? "predef_" : "custom_");

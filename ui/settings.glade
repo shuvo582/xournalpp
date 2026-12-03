@@ -6622,7 +6622,7 @@ If available select &lt;small&gt;&lt;tt&gt;pulse&lt;/tt&gt;&lt;/small&gt; as inp
                     <property name="min-content-width">500</property>
                     <property name="min-content-height">450</property>
                     <child>
-                      <object class="GtkViewport" id="sid201">
+                      <object class="GtkViewport" id="sidFeatureViewport">
                         <property name="visible">True</property>
                         <property name="can-focus">False</property>
                         <property name="shadow-type">none</property>
