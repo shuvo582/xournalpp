@@ -60,6 +60,10 @@ Known limits: tap after peek may select tape; already-selected tape is grabbed b
   gtk_builder_new_from_file abort -> SIGTRAP on Preferences). Validate with Gtk.Builder add_from_file before push.
 - ToolbarModel::parseGroup (`gui/toolbarMenubar/model/ToolbarModel.cpp`): `if (existsId(group)) return;` so a custom
   toolbar.ini reusing a built-in id (e.g. `[Minimal Top Copy]`) is skipped; predefined wins, no duplicate/both-selected.
+- AppImage theme: `linux-setup/build_appimage.sh` patches downloaded `linuxdeploy-plugin-gtk.sh` so the color-scheme
+  unknown-case falls back to dark (# xpp-dark-fallback) instead of light; light probe untested -> old AppImage forced
+  Adwaita:light so toolbar looked light vs the official .deb's system Adwaita-dark. prefer-light and APPIMAGE_GTK_THEME
+  still honoured; idempotent grep guard.
 
 ## Rules
 - Never build locally; build only in GitHub Actions. Minimal literal edits, GTK3, no new deps.

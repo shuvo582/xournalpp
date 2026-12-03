@@ -30,6 +30,15 @@ wget -c "https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/ma
 chmod +x "$LINUXDEPLOY_PLUGIN_GTK"
 fi
 
+# Match the system theme instead of forcing a light theme: the plugin's color-scheme
+# probe often falls through to "light" when the desktop portal is unavailable,
+# while the system may prefer dark (e.g. Adwaita-dark). Make only the unknown-case
+# fallback dark; a genuine "prefer-light" still resolves light, and the runtime
+# APPIMAGE_GTK_THEME override keeps working. Idempotent.
+if ! grep -q 'xpp-dark-fallback' "$LINUXDEPLOY_PLUGIN_GTK"; then
+sed -i 's|^\([[:space:]]*\*)[[:space:]]*GTK_THEME_VARIANT=\)"light";;|\1"dark";; # xpp-dark-fallback|' "$LINUXDEPLOY_PLUGIN_GTK"
+fi
+
 if [[ ! -f $LINUXDEPLOY_PLUGIN_GETTEXT ]]; then
 wget -c "https://raw.githubusercontent.com/linuxdeploy/misc-plugins/master/gettext/linuxdeploy-plugin-gettext.sh"
 chmod +x "$LINUXDEPLOY_PLUGIN_GETTEXT"
